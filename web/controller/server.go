@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -219,33 +220,22 @@ func (a *ServerController) getXrayLogs(c *gin.Context) {
 	var blackholes []string
 
 	//getting tags for freedom and blackhole outbounds
-	config, err := a.settingService.GetDefaultXrayConfig()
-	if err == nil && config != nil {
-		if cfgMap, ok := config.(map[string]interface{}); ok {
-			if outbounds, ok := cfgMap["outbounds"].([]interface{}); ok {
-				for _, outbound := range outbounds {
-					if obMap, ok := outbound.(map[string]interface{}); ok {
-						switch obMap["protocol"] {
-						case "freedom":
-							if tag, ok := obMap["tag"].(string); ok {
-								freedoms = append(freedoms, tag)
-							}
-						case "blackhole":
-							if tag, ok := obMap["tag"].(string); ok {
-								blackholes = append(blackholes, tag)
-							}
-						}
-					}
-				}
+	raw, err := a.settingService.GetXrayConfigTemplate()
+	var cfg struct {
+		Outbounds []struct{ Protocol, Tag string }
+	}
+	if err == nil && json.Unmarshal([]byte(raw), &cfg) == nil {
+		for _, o := range cfg.Outbounds {
+			if o.Tag == "" {
+				continue
+			}
+			switch o.Protocol {
+			case "freedom":
+				freedoms = append(freedoms, o.Tag)
+			case "blackhole":
+				blackholes = append(blackholes, o.Tag)
 			}
 		}
-	}
-
-	if len(freedoms) == 0 {
-		freedoms = []string{"direct"}
-	}
-	if len(blackholes) == 0 {
-		blackholes = []string{"blocked"}
 	}
 
 	logs := a.serverService.GetXrayLogs(count, filter, showDirect, showBlocked, showProxy, freedoms, blackholes)

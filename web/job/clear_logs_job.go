@@ -1,76 +1,48 @@
 package job
 
 import (
-	"io"
 	"os"
 	"path/filepath"
-
 	"x-ui/logger"
 	"x-ui/xray"
 )
 
 type ClearLogsJob struct{}
 
-func NewClearLogsJob() *ClearLogsJob {
-	return new(ClearLogsJob)
-}
+func NewClearLogsJob() *ClearLogsJob { return &ClearLogsJob{} }
 
-// ensureFileExists creates the necessary directories and file if they don't exist
-func ensureFileExists(path string) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+// Rotate short-lived IP-limit writers by renaming the inode. Readers can finish
+// their existing file; new writers append to the new path. Legacy access-log
+// archives remain available to the history reader across upgrades.
+func rotateLimitLog(path, previous string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
-
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0644)
+	st, err := os.Lstat(path)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err == nil {
+		if !st.Mode().IsRegular() {
+			return os.ErrInvalid
+		}
+		if st.Size() == 0 {
+			return nil
+		}
+		if err = os.Rename(path, previous); err != nil {
+			return err
+		}
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
-	file.Close()
-	return nil
+	return f.Close()
 }
-
-// Here Run is an interface method of the Job interface
-func (j *ClearLogsJob) Run() {
-	logFiles := []string{xray.GetIPLimitLogPath(), xray.GetIPLimitBannedLogPath(), xray.GetAccessPersistentLogPath()}
-	logFilesPrev := []string{xray.GetIPLimitBannedPrevLogPath(), xray.GetAccessPersistentPrevLogPath()}
-
-	// Ensure all log files and their paths exist
-	for _, path := range append(logFiles, logFilesPrev...) {
-		if err := ensureFileExists(path); err != nil {
-			logger.Warning("Failed to ensure log file exists:", path, "-", err)
-		}
-	}
-
-	// Clear log files and copy to previous logs
-	for i := 0; i < len(logFiles); i++ {
-		if i > 0 {
-			// Copy to previous logs
-			logFilePrev, err := os.OpenFile(logFilesPrev[i-1], os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
-			if err != nil {
-				logger.Warning("Failed to open previous log file for writing:", logFilesPrev[i-1], "-", err)
-				continue
-			}
-
-			logFile, err := os.OpenFile(logFiles[i], os.O_RDONLY, 0644)
-			if err != nil {
-				logger.Warning("Failed to open current log file for reading:", logFiles[i], "-", err)
-				logFilePrev.Close()
-				continue
-			}
-
-			_, err = io.Copy(logFilePrev, logFile)
-			if err != nil {
-				logger.Warning("Failed to copy log file:", logFiles[i], "to", logFilesPrev[i-1], "-", err)
-			}
-
-			logFile.Close()
-			logFilePrev.Close()
-		}
-
-		err := os.Truncate(logFiles[i], 0)
-		if err != nil {
-			logger.Warning("Failed to truncate log file:", logFiles[i], "-", err)
+func (*ClearLogsJob) Run() {
+	for _, pair := range [][2]string{{xray.GetIPLimitLogPath(), xray.GetIPLimitLogPath() + ".prev"}, {xray.GetIPLimitBannedLogPath(), xray.GetIPLimitBannedPrevLogPath()}} {
+		if err := rotateLimitLog(pair[0], pair[1]); err != nil {
+			logger.Warning("Unable to rotate IP-limit log: ", err)
 		}
 	}
 }

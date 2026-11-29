@@ -1,7 +1,6 @@
 package job
 
 import (
-	"bufio"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
@@ -23,6 +22,7 @@ import (
 
 	"x-ui/database"
 	"x-ui/database/model"
+	"x-ui/internal/accesslog"
 	"x-ui/logger"
 	"x-ui/web/service"
 	"x-ui/xray"
@@ -126,8 +126,7 @@ var clientStatusLock sync.RWMutex
 type CheckDeviceLimitJob struct {
 	inboundService service.InboundService
 	xrayService    *service.XrayService
-	// lastPosition 中文注释: 用于记录上次读取 access.log 的位置，避免重复读取
-	lastPosition int64
+	cursor         accesslog.Cursor
 	// 〔中文注释〕: 注入 Telegram 服务用于发送通知，确保此行存在。
 	telegramService service.TelegramService
 }
@@ -206,28 +205,8 @@ func (j *CheckDeviceLimitJob) parseAccessLog() {
 		return
 	}
 
-	file, err := os.Open(logPath)
-	if err != nil {
-		return
-	}
-	defer file.Close()
-
-	// 中文注释: 移动到上次读取结束的位置，实现增量读取
-	file.Seek(j.lastPosition, 0)
-
-	scanner := bufio.NewScanner(file)
-
-	// 从 access log 提取 email、协议、来源 IP 和来源端口。
-	emailRegex := regexp.MustCompile(`email: ([^ ]+)`)
-	endpointRegex := regexp.MustCompile(`from (?:(tcp|udp):)?\[?([0-9a-fA-F\.:]+)\]?:(\d+) accepted`)
-
-	activeClientsLock.Lock()
-	defer activeClientsLock.Unlock()
-
 	now := time.Now()
-	for scanner.Scan() {
-		line := scanner.Text()
-
+	err = j.cursor.Read(logPath, func(line string) {
 		emailMatch := emailRegex.FindStringSubmatch(line)
 		endpointMatch := endpointRegex.FindStringSubmatch(line)
 
@@ -241,31 +220,39 @@ func (j *CheckDeviceLimitJob) parseAccessLog() {
 			port := endpointMatch[3]
 
 			if ip == "127.0.0.1" || ip == "::1" {
-				continue
+				return
 			}
 
+			when := now
+			if len(line) >= 19 {
+				if t := parseActivityLogTime(line[:19]); !t.IsZero() {
+					when = t
+					if now.Sub(when) > 3*time.Minute {
+						return
+					}
+				}
+			}
+			activeClientsLock.Lock()
+			defer activeClientsLock.Unlock()
 			if _, ok := ActiveClientIPs[email]; !ok {
 				ActiveClientIPs[email] = make(map[string]time.Time)
 			}
-			ActiveClientIPs[email][ip] = now
+			ActiveClientIPs[email][ip] = when
 
 			if _, ok := ActiveClientEndpoints[email]; !ok {
 				ActiveClientEndpoints[email] = make(map[string]time.Time)
 			}
 			endpoint := network + "|" + stdnet.JoinHostPort(ip, port)
-			ActiveClientEndpoints[email][endpoint] = now
+			ActiveClientEndpoints[email][endpoint] = when
 		}
-	}
-
-	currentPosition, err := file.Seek(0, os.SEEK_END)
-	if err == nil {
-		if currentPosition < j.lastPosition {
-			j.lastPosition = 0
-		} else {
-			j.lastPosition = currentPosition
-		}
+	})
+	if err != nil {
+		logger.Warning("reading current source IPs: ", err)
 	}
 }
+
+var emailRegex = regexp.MustCompile(`email: ([^ ]+)`)
+var endpointRegex = regexp.MustCompile(`from (?:(tcp|udp):)?\[?([0-9a-fA-F\.:]+)\]?:(\d+) accepted`)
 
 func normalizeActivityIP(raw string) string {
 	raw = strings.TrimSpace(strings.Trim(raw, "[]"))
@@ -644,36 +631,15 @@ func scanActivityHistory(result *ClientActivityDetails, visit func(string)) erro
 		result.Note = "Xray 访问日志未启用，访问次数和访问目标暂无日志数据。"
 		return nil
 	}
-	file, err := os.Open(logPath)
-	if os.IsNotExist(err) {
+	legacy := []string{xray.GetAccessPersistentLogPath(), xray.GetAccessPersistentPrevLogPath()}
+	n, limited, err := accesslog.History(logPath, legacy, 64<<20, visit)
+	result.LogBytesScanned = n
+	if limited {
+		result.Note = "访问详情仅统计最近 64 MiB 日志。"
+	} else if n == 0 {
 		result.Note = "尚无访问日志记录。"
-		return nil
 	}
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-
-	stat, err := file.Stat()
-	if err != nil {
-		return err
-	}
-	const maxLogBytes int64 = 64 * 1024 * 1024
-	scanner := bufio.NewScanner(file)
-	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
-	result.LogBytesScanned = stat.Size()
-	if stat.Size() > maxLogBytes {
-		if _, err := file.Seek(-maxLogBytes, io.SeekEnd); err != nil {
-			return err
-		}
-		result.LogBytesScanned = maxLogBytes
-		result.Note = "access.log 较大，详情仅统计最近 64 MiB 日志。"
-		scanner.Scan() // Skip the first partial line.
-	}
-	for scanner.Scan() {
-		visit(scanner.Text())
-	}
-	return scanner.Err()
+	return err
 }
 
 func GetInboundActivityStats() map[int]InboundActivityStat {
@@ -1041,69 +1007,25 @@ func (j *CheckDeviceLimitJob) unbanUser(api *xray.XrayAPI, email string, activeI
 }
 
 type CheckClientIpJob struct {
-	lastClear     int64
+	mu            sync.Mutex
+	cursor        accesslog.Cursor
 	disAllowedIps []string
 }
 
-var job *CheckClientIpJob
-
-func NewCheckClientIpJob() *CheckClientIpJob {
-	job = new(CheckClientIpJob)
-	return job
-}
-
+func NewCheckClientIpJob() *CheckClientIpJob { return &CheckClientIpJob{} }
 func (j *CheckClientIpJob) Run() {
-	if j.lastClear == 0 {
-		j.lastClear = time.Now().Unix()
+	if !j.mu.TryLock() {
+		return
 	}
-
-	shouldClearAccessLog := false
-	iplimitActive := j.hasLimitIp()
-	f2bInstalled := j.checkFail2BanInstalled()
-	isAccessLogAvailable := j.checkAccessLogAvailable(iplimitActive)
-
-	if isAccessLogAvailable {
-		if runtime.GOOS == "windows" {
-			if iplimitActive {
-				shouldClearAccessLog = j.processLogFile()
-			}
-		} else {
-			if iplimitActive {
-				if f2bInstalled {
-					shouldClearAccessLog = j.processLogFile()
-				} else {
-					if !f2bInstalled {
-						logger.Warning("[LimitIP] Fail2Ban is not installed, Please install Fail2Ban from the x-ui bash menu.")
-					}
-				}
-			}
-		}
+	defer j.mu.Unlock()
+	if !j.hasLimitIp() || !j.checkAccessLogAvailable(true) {
+		return
 	}
-
-	if shouldClearAccessLog || (isAccessLogAvailable && time.Now().Unix()-j.lastClear > 3600) {
-		j.clearAccessLog()
+	if runtime.GOOS != "windows" && !j.checkFail2BanInstalled() {
+		logger.Warning("[LimitIP] Fail2Ban is not installed, Please install Fail2Ban from the x-ui bash menu.")
+		return
 	}
-}
-
-func (j *CheckClientIpJob) clearAccessLog() {
-	logAccessP, err := os.OpenFile(xray.GetAccessPersistentLogPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	j.checkError(err)
-	defer logAccessP.Close()
-
-	accessLogPath, err := xray.GetAccessLogPath()
-	j.checkError(err)
-
-	file, err := os.Open(accessLogPath)
-	j.checkError(err)
-	defer file.Close()
-
-	_, err = io.Copy(logAccessP, file)
-	j.checkError(err)
-
-	err = os.Truncate(accessLogPath, 0)
-	j.checkError(err)
-
-	j.lastClear = time.Now().Unix()
+	j.processLogFile()
 }
 
 func (j *CheckClientIpJob) hasLimitIp() bool {
@@ -1135,63 +1057,52 @@ func (j *CheckClientIpJob) hasLimitIp() bool {
 	return false
 }
 
-func (j *CheckClientIpJob) processLogFile() bool {
-
-	ipRegex := regexp.MustCompile(`from (?:tcp:|udp:)?\[?([0-9a-fA-F\.:]+)\]?:\d+ accepted`)
-	emailRegex := regexp.MustCompile(`email: (.+)$`)
-
-	accessLogPath, _ := xray.GetAccessLogPath()
-	file, _ := os.Open(accessLogPath)
-	defer file.Close()
-
-	inboundClientIps := make(map[string]map[string]struct{}, 100)
-
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := scanner.Text()
-
-		ipMatches := ipRegex.FindStringSubmatch(line)
-		if len(ipMatches) < 2 {
-			continue
-		}
-
-		ip := ipMatches[1]
-
-		if ip == "127.0.0.1" || ip == "::1" {
-			continue
-		}
-
-		emailMatches := emailRegex.FindStringSubmatch(line)
-		if len(emailMatches) < 2 {
-			continue
-		}
-		email := emailMatches[1]
-
-		if _, exists := inboundClientIps[email]; !exists {
-			inboundClientIps[email] = make(map[string]struct{})
-		}
-		inboundClientIps[email][ip] = struct{}{}
+func (j *CheckClientIpJob) processLogFile() {
+	path, err := xray.GetAccessLogPath()
+	if err != nil {
+		return
 	}
-
-	shouldCleanLog := false
-	for email, uniqueIps := range inboundClientIps {
-
-		ips := make([]string, 0, len(uniqueIps))
-		for ip := range uniqueIps {
+	inboundClientIps := make(map[string]map[string]struct{})
+	cutoff := time.Now().Add(-3 * time.Minute)
+	err = j.cursor.Read(path, func(line string) {
+		if len(line) >= 19 {
+			if t := parseActivityLogTime(line[:19]); !t.IsZero() && t.Before(cutoff) {
+				return
+			}
+		}
+		ips := endpointRegex.FindStringSubmatch(line)
+		email := emailRegex.FindStringSubmatch(line)
+		if len(ips) < 4 || len(email) < 2 {
+			return
+		}
+		ip := ips[2]
+		if ip == "127.0.0.1" || ip == "::1" {
+			return
+		}
+		if inboundClientIps[email[1]] == nil {
+			inboundClientIps[email[1]] = make(map[string]struct{})
+		}
+		inboundClientIps[email[1]][ip] = struct{}{}
+	})
+	if err != nil {
+		logger.Warning("reading IP limit log: ", err)
+		return
+	}
+	for email, set := range inboundClientIps {
+		ips := make([]string, 0, len(set))
+		for ip := range set {
 			ips = append(ips, ip)
 		}
 		sort.Strings(ips)
-
-		clientIpsRecord, err := j.getInboundClientIps(email)
-		if err != nil {
-			j.addInboundClientIps(email, ips)
+		record, err := j.getInboundClientIps(email)
+		if database.IsNotFound(err) {
+			record = &model.InboundClientIps{ClientEmail: email}
+		} else if err != nil {
+			logger.Warning("reading IP limit record: ", err)
 			continue
 		}
-
-		shouldCleanLog = j.updateInboundClientIps(clientIpsRecord, email, ips) || shouldCleanLog
+		j.updateInboundClientIps(record, email, ips)
 	}
-
-	return shouldCleanLog
 }
 
 func (j *CheckClientIpJob) checkFail2BanInstalled() bool {
@@ -1217,12 +1128,6 @@ func (j *CheckClientIpJob) checkAccessLogAvailable(iplimitActive bool) bool {
 	return true
 }
 
-func (j *CheckClientIpJob) checkError(e error) {
-	if e != nil {
-		logger.Warning("client ip job err:", e)
-	}
-}
-
 func (j *CheckClientIpJob) getInboundClientIps(clientEmail string) (*model.InboundClientIps, error) {
 	db := database.GetDB()
 	InboundClientIps := &model.InboundClientIps{}
@@ -1233,20 +1138,11 @@ func (j *CheckClientIpJob) getInboundClientIps(clientEmail string) (*model.Inbou
 	return InboundClientIps, nil
 }
 
-func (j *CheckClientIpJob) addInboundClientIps(clientEmail string, ips []string) error {
-	jsonIps, err := json.Marshal(ips)
-	if err != nil {
-		return err
-	}
-	inboundClientIps := &model.InboundClientIps{ClientEmail: clientEmail, Ips: string(jsonIps)}
-	return database.GetDB().Save(inboundClientIps).Error
-}
-
-func (j *CheckClientIpJob) updateInboundClientIps(inboundClientIps *model.InboundClientIps, clientEmail string, ips []string) bool {
+func (j *CheckClientIpJob) updateInboundClientIps(inboundClientIps *model.InboundClientIps, clientEmail string, ips []string) {
 	jsonIps, err := json.Marshal(ips)
 	if err != nil {
 		logger.Error("failed to marshal IPs to JSON:", err)
-		return false
+		return
 	}
 
 	inboundClientIps.ClientEmail = clientEmail
@@ -1255,40 +1151,37 @@ func (j *CheckClientIpJob) updateInboundClientIps(inboundClientIps *model.Inboun
 	inbound, err := j.getInboundByEmail(clientEmail)
 	if err != nil {
 		logger.Errorf("failed to fetch inbound settings for email %s: %s", clientEmail, err)
-		return false
+		return
 	}
 
 	if inbound.Settings == "" {
-		logger.Debug("wrong data:", inbound)
-		return false
+		logger.Debugf("Missing settings for inbound %d", inbound.Id)
+		return
 	}
 
 	settings := map[string][]model.Client{}
 	json.Unmarshal([]byte(inbound.Settings), &settings)
 	clients := settings["clients"]
-	shouldCleanLog := false
 	j.disAllowedIps = []string{}
 
 	logIpFile, err := os.OpenFile(xray.GetIPLimitLogPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 	if err != nil {
 		logger.Errorf("failed to open IP limit log file: %s", err)
-		return false
+		return
 	}
 	defer logIpFile.Close()
-	log.SetOutput(logIpFile)
-	log.SetFlags(log.LstdFlags)
+	limitLogger := log.New(logIpFile, "", log.LstdFlags)
 
 	for _, client := range clients {
 		if client.Email == clientEmail {
 			limitIp := client.LimitIP
 
 			if limitIp > 0 && inbound.Enable {
-				shouldCleanLog = true
 
 				if limitIp < len(ips) {
 					j.disAllowedIps = append(j.disAllowedIps, ips[limitIp:]...)
 					for i := limitIp; i < len(ips); i++ {
-						log.Printf("[LIMIT_IP] Email = %s || SRC = %s", clientEmail, ips[i])
+						limitLogger.Printf("[LIMIT_IP] Email = %s || SRC = %s", clientEmail, ips[i])
 					}
 				}
 			}
@@ -1305,10 +1198,9 @@ func (j *CheckClientIpJob) updateInboundClientIps(inboundClientIps *model.Inboun
 	err = db.Save(inboundClientIps).Error
 	if err != nil {
 		logger.Error("failed to save inboundClientIps:", err)
-		return false
+		return
 	}
 
-	return shouldCleanLog
 }
 
 func (j *CheckClientIpJob) getInboundByEmail(clientEmail string) (*model.Inbound, error) {

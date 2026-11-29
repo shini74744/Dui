@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -15,8 +14,10 @@ import (
 	"strings"
 	"time"
 
+	"slices"
 	"x-ui/config"
 	"x-ui/database"
+	"x-ui/internal/accesslog"
 	"x-ui/logger"
 	"x-ui/util/common"
 	"x-ui/util/sys"
@@ -355,12 +356,23 @@ func (s *ServerService) UpdateXray(version string) error {
 	return err
 }
 
+func logRows(count string) int {
+	n, err := strconv.Atoi(count)
+	if err != nil {
+		return 20
+	}
+	return max(0, min(n, 500))
+}
 func (s *ServerService) GetLogs(count string, level string, syslog string) []string {
-	c, _ := strconv.Atoi(count)
+	c := logRows(count)
+	if c == 0 {
+		return nil
+	}
+
 	var lines []string
 
 	if syslog == "true" {
-		cmdArgs := []string{"journalctl", "-u", "x-ui", "--no-pager", "-n", count, "-p", level}
+		cmdArgs := []string{"journalctl", "-u", "x-ui", "--no-pager", "-n", strconv.Itoa(c), "-p", level}
 		// Run the command
 		cmd := exec.Command(cmdArgs[0], cmdArgs[1:]...)
 		var out bytes.Buffer
@@ -369,7 +381,9 @@ func (s *ServerService) GetLogs(count string, level string, syslog string) []str
 		if err != nil {
 			return []string{"Failed to run journalctl command!"}
 		}
-		lines = strings.Split(out.String(), "\n")
+		if text := strings.TrimSuffix(out.String(), "\n"); text != "" {
+			lines = strings.Split(text, "\n")
+		}
 	} else {
 		lines = logger.GetLogs(c, level)
 	}
@@ -386,70 +400,50 @@ func (s *ServerService) GetXrayLogs(
 	freedoms []string,
 	blackholes []string) []string {
 
-	countInt, _ := strconv.Atoi(count)
-	var lines []string
-
-	pathToAccessLog, err := xray.GetAccessLogPath()
+	if showDirect == "false" && showBlocked == "false" && showProxy == "false" {
+		return nil
+	}
+	path, err := xray.GetAccessLogPath()
+	if err != nil || path == "" || path == "none" {
+		return nil
+	}
+	lines, err := accesslog.Tail(path, logRows(count), func(line string) (string, bool) {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.Contains(line, "api -> api") || !strings.Contains(line, filter) {
+			return "", false
+		}
+		tag := accessOutbound(line)
+		switch {
+		case slices.Contains(freedoms, tag):
+			return line + " f", showDirect != "false"
+		case slices.Contains(blackholes, tag):
+			return line + " b", showBlocked != "false"
+		default:
+			return line + " p", showProxy != "false"
+		}
+	}, xray.GetAccessPersistentLogPath(), xray.GetAccessPersistentPrevLogPath())
 	if err != nil {
-		return lines
+		logger.Warning("Unable to read access log: ", err)
 	}
-
-	file, err := os.Open(pathToAccessLog)
-	if err != nil {
-		return lines
-	}
-	defer file.Close()
-
-	scanner := bufio.NewScanner(file)
-
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-
-		if line == "" || strings.Contains(line, "api -> api") {
-			//skipping empty lines and api calls
-			continue
-		}
-
-		if filter != "" && !strings.Contains(line, filter) {
-			//applying filter if it's not empty
-			continue
-		}
-
-		//adding suffixes to further distinguish entries by outbound
-		if hasSuffix(line, freedoms) {
-			if showDirect == "false" {
-				continue
-			}
-			line = line + " f"
-		} else if hasSuffix(line, blackholes) {
-			if showBlocked == "false" {
-				continue
-			}
-			line = line + " b"
-		} else {
-			if showProxy == "false" {
-				continue
-			}
-			line = line + " p"
-		}
-
-		lines = append(lines, line)
-	}
-
-	if len(lines) > countInt {
-		lines = lines[len(lines)-countInt:]
-	}
-
 	return lines
 }
-
-func hasSuffix(line string, suffixes []string) bool {
-	for _, sfx := range suffixes {
-		if strings.HasSuffix(line, sfx+"]") {
-			return true
+func accessOutbound(line string) string {
+	route, _, _ := strings.Cut(line, " email: ")
+	end := strings.LastIndexByte(route, ']')
+	if end < 0 {
+		return ""
+	}
+	start := strings.LastIndexByte(route[:end], '[')
+	if start < 0 {
+		return ""
+	}
+	group := route[start+1 : end]
+	for _, sep := range []string{" -> ", " >> ", " ==> "} {
+		if _, tag, ok := strings.Cut(group, sep); ok {
+			return strings.TrimSpace(tag)
 		}
 	}
-	return false
+	return strings.TrimSpace(group)
 }
 
 func (s *ServerService) GetConfigJson() (any, error) {

@@ -4,93 +4,90 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-
 	"x-ui/logger"
 )
 
-func NewLogWriter() *LogWriter {
-	return &LogWriter{}
-}
+var coreLine = regexp.MustCompile(`^(?:\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)? )?\[(Debug|Info|Notice|Warning|Error|Fatal|Panic)\] (.*)$`)
+var crashLine = regexp.MustCompile(`(?m)^(?:panic:|fatal error:|runtime: fatal error:|Unhandled exception:)`)
+
+func NewLogWriter() *LogWriter { return &LogWriter{} }
 
 type LogWriter struct {
 	mu       sync.RWMutex
 	lastLine string
+	partial  string
 }
 
-func (lw *LogWriter) LastLine() string { lw.mu.RLock(); defer lw.mu.RUnlock(); return lw.lastLine }
-
-func (lw *LogWriter) Write(m []byte) (n int, err error) {
-	lw.mu.Lock()
-	defer lw.mu.Unlock()
-	crashRegex := regexp.MustCompile(`(?i)(panic|exception|stack trace|fatal error)`)
-
-	// Convert the data to a string
-	message := strings.TrimSpace(string(m))
-
-	// Check if the message contains a crash
-	if crashRegex.MatchString(message) {
-		logger.Debug("Core crash detected:\n", message)
-		lw.lastLine = message
-		err1 := writeCrashReport(m)
-		if err1 != nil {
-			logger.Error("Unable to write crash report:", err1)
-		}
-		return len(m), nil
+func (w *LogWriter) LastLine() string {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.partial != "" {
+		return w.partial
 	}
-
-	regex := regexp.MustCompile(`^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}\.\d{6}) \[([^\]]+)\] (.+)$`)
-	messages := strings.SplitSeq(message, "\n")
-
-	for msg := range messages {
-		matches := regex.FindStringSubmatch(msg)
-
-		if len(matches) > 3 {
-			level := matches[2]
-			msgBody := matches[3]
-			msgBodyLower := strings.ToLower(msgBody)
-
-			if strings.Contains(msgBodyLower, "tls handshake error") ||
-				strings.Contains(msgBodyLower, "connection ends") {
-				logger.Debug("XRAY: " + msgBody)
-				lw.lastLine = ""
-				continue
-			}
-
-			if strings.Contains(msgBodyLower, "failed") {
-				logger.Error("XRAY: " + msgBody)
-			} else {
-				switch level {
-				case "Debug":
-					logger.Debug("XRAY: " + msgBody)
-				case "Info":
-					logger.Info("XRAY: " + msgBody)
-				case "Warning":
-					logger.Warning("XRAY: " + msgBody)
-				case "Error":
-					logger.Error("XRAY: " + msgBody)
-				default:
-					logger.Debug("XRAY: " + msg)
-				}
-			}
-			lw.lastLine = ""
-		} else if msg != "" {
-			msgLower := strings.ToLower(msg)
-
-			if strings.Contains(msgLower, "tls handshake error") ||
-				strings.Contains(msgLower, "connection ends") {
-				logger.Debug("XRAY: " + msg)
-				lw.lastLine = msg
-				continue
-			}
-
-			if strings.Contains(msgLower, "failed") {
-				logger.Error("XRAY: " + msg)
-			} else {
-				logger.Debug("XRAY: " + msg)
-			}
-			lw.lastLine = msg
+	return w.lastLine
+}
+func (w *LogWriter) record(line string) {
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return
+	}
+	m := coreLine.FindStringSubmatch(line)
+	if m == nil {
+		w.lastLine = line
+		logger.Debug("XRAY: " + line)
+		return
+	}
+	w.lastLine = ""
+	msg := "XRAY: " + m[2]
+	switch m[1] {
+	case "Info":
+		logger.Info(msg)
+	case "Notice":
+		logger.Notice(msg)
+	case "Warning":
+		logger.Warning(msg)
+	case "Error", "Fatal", "Panic":
+		logger.Error(msg)
+	default:
+		logger.Debug(msg)
+	}
+}
+func (w *LogWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	text := w.partial + string(p)
+	w.partial = ""
+	cut := strings.LastIndexByte(text, '\n')
+	if cut < 0 {
+		if len(text) <= 64<<10 {
+			w.partial = text
+			return len(p), nil
+		}
+		cut = len(text) - 1
+	}
+	complete := text[:cut+1]
+	w.partial = text[cut+1:]
+	if crashLine.MatchString(complete) {
+		if err := writeCrashReport([]byte(complete)); err != nil {
+			logger.Error("Unable to write crash report: ", err)
 		}
 	}
+	for line := range strings.SplitSeq(complete, "\n") {
+		w.record(line)
+	}
+	return len(p), nil
+}
 
-	return len(m), nil
+func (w *LogWriter) Flush() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.partial != "" {
+		if crashLine.MatchString(w.partial) {
+			if err := writeCrashReport([]byte(w.partial)); err != nil {
+				logger.Error("Unable to write crash report: ", err)
+			}
+		}
+		w.record(w.partial)
+		w.partial = ""
+	}
 }

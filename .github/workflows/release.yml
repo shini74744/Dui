@@ -69,6 +69,7 @@ jobs:
       - name: Verified updater race checks
         run: |
           go test -race ./web/job ./xray -run "Test(ActivityGeo|XrayAPI)" -count=1 -timeout=90s
+          go test -race ./internal/accesslog ./core/xray/logfiles ./logger
           go test -race ./internal/update
           go test -race ./web/service -run "^Test(Speed|InboundOrder)" -count=1 -timeout=90s
       - name: Privileged WireGuard validation isolation
@@ -78,6 +79,7 @@ jobs:
         run: |
           npm install --prefix /tmp/dui-updater-ui playwright
           /tmp/dui-updater-ui/node_modules/.bin/playwright install --with-deps chromium
+          PLAYWRIGHT_MODULE=/tmp/dui-updater-ui/node_modules/playwright node scripts/test-log-ui.cjs
           PLAYWRIGHT_MODULE=/tmp/dui-updater-ui/node_modules/playwright node scripts/test-updates-ui.cjs
           PLAYWRIGHT_MODULE=/tmp/dui-updater-ui/node_modules/playwright node scripts/test-outbound-speedtest-ui.cjs
           PLAYWRIGHT_MODULE=/tmp/dui-updater-ui/node_modules/playwright node scripts/test-outbound-order-ui.cjs

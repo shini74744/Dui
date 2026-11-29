@@ -1,0 +1,35 @@
+--- a/common/log/logger.go
++++ b/common/log/logger.go
+@@ -7,6 +7,7 @@
+ 	"time"
+ 
+ 	"github.com/xtls/xray-core/common/platform"
++	"github.com/xtls/xray-core/common/duilogfiles"
+ 	"github.com/xtls/xray-core/common/signal/done"
+ 	"github.com/xtls/xray-core/common/signal/semaphore"
+ )
+@@ -128,13 +129,12 @@
+ }
+ 
+ type fileLogWriter struct {
+-	file   *os.File
++	file   io.Closer
+ 	logger *log.Logger
+ }
+ 
+ func (w *fileLogWriter) Write(s string) error {
+-	w.logger.Print(s)
+-	return nil
++	return w.logger.Output(2, s)
+ }
+ 
+ func (w *fileLogWriter) Close() error {
+@@ -167,7 +167,7 @@
+ 	}
+ 	file.Close()
+ 	return func() Writer {
+-		file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o600)
++		file, err := logfiles.Open(path)
+ 		if err != nil {
+ 			return nil
+ 		}

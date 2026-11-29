@@ -30,6 +30,7 @@ jobs:
       - name: Close and half-close regression tests
         working-directory: ${{ runner.temp }}/xray/source
         run: |
+          go test -race ./common/duilogfiles -count=1
           go test -race ./common/buf -run TestDUIEndpointOverride -count=1 -timeout=60s
           go test -race ./common/duiprobehistory ./app/stats/command ./app/observatory ./app/observatory/strategy ./app/router -run TestDUI -count=1 -timeout=120s
           go test -race ./common/duiclosewait ./transport/internet ./proxy/hysteria/account ./transport/internet/hysteria ./common/duilimit ./common/singbridge ./transport/pipe ./app/dispatcher ./app/policy -count=1 -timeout=180s
@@ -45,6 +46,7 @@ jobs:
           VERSION=$(jq -r .release_version "$GITHUB_WORKSPACE/core/xray/manifest.json")
           go build -ldflags="-X github.com/xtls/xray-core/core.releaseVersion=$VERSION" -o "$RUNNER_TEMP/xray-hot-add" ./main
           cd "$GITHUB_WORKSPACE"
+          DUI_TEST_CORE="$RUNNER_TEMP/xray-hot-add" python3 scripts/test-log-rotation.py
           sudo env DUI_TEST_CORE="$RUNNER_TEMP/xray-hot-add" python3 scripts/test-wireguard-updates.py
           DUI_TEST_CORE="$RUNNER_TEMP/xray-hot-add" go test ./xray -run TestDUIHotAddUsesInstalledCore -count=1 -timeout=60s
           go build -o "$RUNNER_TEMP/dui-closewait-panel" .

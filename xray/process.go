@@ -68,21 +68,15 @@ func GetAccessLogPath() (string, error) {
 		return "", err
 	}
 
-	jsonConfig := map[string]any{}
-	err = json.Unmarshal([]byte(config), &jsonConfig)
-	if err != nil {
-		logger.Warningf("Failed to parse JSON configuration: %s", err)
+	var cfg struct {
+		Log struct {
+			Access string `json:"access"`
+		} `json:"log"`
+	}
+	if err := json.Unmarshal(config, &cfg); err != nil {
 		return "", err
 	}
-
-	if jsonConfig["log"] != nil {
-		jsonLog := jsonConfig["log"].(map[string]any)
-		if jsonLog["access"] != nil {
-			accessLogPath := jsonLog["access"].(string)
-			return accessLogPath, nil
-		}
-	}
-	return "", err
+	return cfg.Log.Access, nil
 }
 
 func stopProcess(p *Process) {
@@ -275,6 +269,7 @@ func (p *process) Start() (err error) {
 
 	go func() {
 		err := cmd.Wait()
+		p.logWriter.Flush()
 		if timingDone != nil {
 			// Some older children may pass the unused writer on to a descendant.
 			_ = timingReader.SetReadDeadline(time.Now().Add(2 * time.Second))
@@ -342,6 +337,10 @@ func (p *process) Stop() error {
 }
 
 func writeCrashReport(m []byte) error {
-	crashReportPath := config.GetBinFolderPath() + "/core_crash_" + time.Now().Format("20060102_150405") + ".log"
-	return os.WriteFile(crashReportPath, m, os.ModePerm)
+	f, err := os.CreateTemp(config.GetBinFolderPath(), "core_crash_"+time.Now().UTC().Format("20060102_150405")+"-*.log")
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(m)
+	return errors.Join(err, f.Close())
 }

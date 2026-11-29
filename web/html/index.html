@@ -636,7 +636,7 @@
 	<a-modal id="log-modal" v-model="logModal.visible"
 		:closable="true" @cancel="() => logModal.visible = false"
 		:class="themeSwitcher.currentTheme"
-		width="800px" footer="">
+		width="min(800px, 94vw)" footer="">
 		<template slot="title">
 			{{ i18n "pages.index.logs" }}
 			<a-icon :spin="logModal.loading"
@@ -674,7 +674,10 @@
 				<a-button type="primary" icon="download" @click="FileManager.downloadTextFile(logModal.logs?.join('\n'), 'x-ui.log')"></a-button>
 			</a-form-item>
 		</a-form>
-		<div class="ant-input" :style="{ height: 'auto', maxHeight: '500px', overflow: 'auto', marginTop: '0.5rem' }" v-html="logModal.formattedLogs"></div>
+		<div class="ant-input" style="height:auto;max-height:500px;overflow:auto;margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere">
+			<div v-for="(entry,i) in logModal.entries" :key="i"><template v-if="entry.level"><span v-text="entry.prefix"></span><strong :style="{color: entry.color}" v-text="entry.level"></strong><span> - </span></template><span v-text="entry.text"></span></div>
+			<span v-if="!logModal.entries.length">No Record...</span>
+		</div>
 	</a-modal>
 	<a-modal id="xraylog-modal"
 		v-model="xraylogModal.visible"
@@ -716,7 +719,10 @@
 				<a-button type="primary" icon="download" @click="FileManager.downloadTextFile(xraylogModal.logs?.join('\n'), 'x-ui.log')"></button>
 			</a-form-item>
 		</a-form>
-		<div class="ant-input" :style="{ height: 'auto', maxHeight: '500px', overflow: 'auto', marginTop: '0.5rem' }" v-html="xraylogModal.formattedLogs"></div>
+		<div class="ant-input" style="height:auto;max-height:500px;overflow:auto;margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere">
+			<div v-for="(entry,i) in xraylogModal.entries" :key="i"><span :style="{color: entry.color}" v-text="entry.text"></span></div>
+			<span v-if="!xraylogModal.entries.length">No Record...</span>
+		</div>
 	</a-modal>
 	<a-modal id="backup-modal"
 		v-model="backupModal.visible"
@@ -929,50 +935,19 @@
     const logModal = {
         visible: false,
         logs: [],
+        entries: [],
         rows: 20,
         level: 'info',
         syslog: false,
         loading: false,
         show(logs) {
             this.visible = true;
-            this.logs = logs;
-            this.formattedLogs = this.logs?.length > 0 ? this.formatLogs(this.logs) : "No Record...";
-        },
-        formatLogs(logs) {
-            let formattedLogs = '';
-            const levels = ["DEBUG","INFO","NOTICE","WARNING","ERROR"];
-            const levelColors = ["#3c89e8","#008771","#008771","#f37b24","#e04141","#bcbcbc"];
-
-            logs.forEach((log, index) => {
-                let [data, message] = log.split(" - ",2);
-                const parts = data.split(" ")
-                if(index>0) formattedLogs += '<br>';
-
-                if (parts.length === 3) {
-                    const d = parts[0];
-                    const t = parts[1];
-                    const level = parts[2];
-                    const levelIndex = levels.indexOf(level,levels) || 5;
-
-                    //formattedLogs += `<span style="color: gray;">${index + 1}.</span>`;
-                    formattedLogs += `<span style="color: ${levelColors[0]};">${d} ${t}</span> `;
-                    formattedLogs += `<span style="color: ${levelColors[levelIndex]}">${level}</span>`;
-                } else {
-                    const levelIndex = levels.indexOf(data,levels) || 5;
-                    formattedLogs += `<span style="color: ${levelColors[levelIndex]}">${data}</span>`;
-                }
-
-                if(message){
-                    if(message.startsWith("XRAY:"))
-                        message = "<b>XRAY: </b>" + message.substring(5);
-                    else
-                        message = "<b>X-UI: </b>" + message;
-                }
-
-                formattedLogs += message ? ' - ' + message : '';
+            this.logs = Array.isArray(logs) ? logs : [];
+            const colors = {DEBUG:"#3c89e8", INFO:"#008771", NOTICE:"#008771", WARNING:"#f37b24", ERROR:"#e04141"};
+            this.entries = this.logs.map(line => {
+                const m = /^(.*?)\b(DEBUG|INFO|NOTICE|WARNING|ERROR) - ([\s\S]*)$/.exec(line);
+                return m ? {prefix:m[1], level:m[2], color:colors[m[2]], text:m[3]} : {text:line};
             });
-
-            return formattedLogs;
         },
         hide() {
             this.visible = false;
@@ -982,6 +957,7 @@
     const xraylogModal = {
         visible: false,
         logs: [],
+        entries: [],
         rows: 20,
         showDirect: true,
         showBlocked: true,
@@ -989,44 +965,11 @@
         loading: false,
         show(logs) {
             this.visible = true;
-            this.logs = logs;
-            this.formattedLogs = this.logs?.length > 0 ? this.formatLogs(this.logs) : "No Record...";
-        },
-        formatLogs(logs) {
-            let formattedLogs = '';
-
-          logs.forEach((log, index) => {
-            if(index > 0) formattedLogs += '<br>';
-
-            const parts = log.split(' ');
-
-            if(parts.length === 10) {
-              const dateTime = `<b>${parts[0]} ${parts[1]}</b>`;
-              const from = `<b>${parts[3]}</b>`;
-              const to = `<b>${parts[5].replace(/^\/+/, "")}</b>`;
-
-              let outboundColor = '';
-              if (parts[9] === "b") {
-                outboundColor = ' style="color: #e04141;"'; //red for blocked
-              }
-              else if (parts[9] === "p") {
-                outboundColor = ' style="color: #3c89e8;"'; //blue for proxies
-              }
-
-              formattedLogs += `<span${outboundColor}>
-${dateTime}
- ${parts[2]}
- ${from}
- ${parts[4]}
- ${to}
- ${parts.slice(6, 9).join(' ')}
-</span>`;
-            } else {
-              formattedLogs += `<span>${log}</span>`;
-            }
-          });
-
-            return formattedLogs;
+            this.logs = Array.isArray(logs) ? logs : [];
+            this.entries = this.logs.map(line => {
+                const m = / ([fbp])$/.exec(line);
+                return {text:m ? line.slice(0,-2) : line, color:m && ({p:"#3c89e8",b:"#e04141"})[m[1]]};
+            });
         },
         hide() {
             this.visible = false;

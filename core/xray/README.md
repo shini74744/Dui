@@ -1,6 +1,8 @@
-# DUI Xray vx-26.13
+# DUI Xray vx-26.14
 
 Based on official XTLS/Xray-core v26.9.9. Complete reproducible modified source, platform binaries and SHA256 checksums are published together.
+
+- vx-26.14 rotates regular access and error log files at 64 MiB per file, retaining the three latest archives alongside each active file. The writer switches files while connections continue. If the filesystem cannot create an archive, the writer keeps appending to the current file and retries. The new active file and archives stay in the same directory and retain the original log permissions.
 
 - vx-26.13 reports native TCP connection lifetimes to the managing panel through a private inherited pipe on Linux. It records the first and latest connection starts and merges overlapping intervals per inbound and per authenticated user. UDP sessions and separate helper processes do not contribute to these totals.
 
