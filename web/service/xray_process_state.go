@@ -80,6 +80,7 @@ func (s *xrayProcessSlot) Load() *xray.Process {
 func (s *xrayProcessSlot) start(next *xray.Process) error {
 	s.publication.Lock()
 	defer s.publication.Unlock()
+	next.SaveConnectionTimes = saveConnectionTimes
 	err := next.Start()
 	s.Pointer.Store(next)
 	return err

@@ -11,8 +11,10 @@ import (
 	"os/exec"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
+	"x-ui/core/xray/connectiontime"
 
 	"x-ui/config"
 	"x-ui/logger"
@@ -98,9 +100,11 @@ func NewProcess(xrayConfig *Config) *Process {
 }
 
 type process struct {
-	lifecycle sync.Mutex
-	cmd       *exec.Cmd
-	done      chan struct{}
+	SaveConnectionTimes func([]connectiontime.Delta) error
+	timingActive        atomic.Bool
+	lifecycle           sync.Mutex
+	cmd                 *exec.Cmd
+	done                chan struct{}
 
 	version string
 	apiPort int
@@ -248,8 +252,19 @@ func (p *process) Start() (err error) {
 	cmd := exec.Command(GetBinaryPath(), "-c", configPath)
 	cmd.Stdout = p.logWriter
 	cmd.Stderr = p.logWriter
+	timingReader, timingWriter := p.timingPipe(cmd)
 	if err := cmd.Start(); err != nil {
+		if timingWriter != nil {
+			timingWriter.Close()
+			timingReader.Close()
+		}
 		return err
+	}
+	var timingDone chan struct{}
+	if timingWriter != nil {
+		timingWriter.Close()
+		timingDone = make(chan struct{})
+		go func() { defer close(timingDone); p.readConnectionTimes(timingReader) }()
 	}
 	done := make(chan struct{})
 	p.mutex.Lock()
@@ -260,6 +275,11 @@ func (p *process) Start() (err error) {
 
 	go func() {
 		err := cmd.Wait()
+		if timingDone != nil {
+			// Some older children may pass the unused writer on to a descendant.
+			_ = timingReader.SetReadDeadline(time.Now().Add(2 * time.Second))
+			<-timingDone
+		}
 		if err != nil {
 			logger.Error("Failure in running xray-core:", err)
 			p.mutex.Lock()

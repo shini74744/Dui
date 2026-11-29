@@ -405,7 +405,12 @@ func (s *InboundService) DelInbound(id int) (bool, error) {
 		}
 	}
 
-	return needRestart, db.Delete(model.Inbound{}, id).Error
+	return needRestart, db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("inbound_id=?", id).Delete(&model.ConnectionTime{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(model.Inbound{}, id).Error
+	})
 }
 
 func (s *InboundService) GetInbound(id int) (*model.Inbound, error) {

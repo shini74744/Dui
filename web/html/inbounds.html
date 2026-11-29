@@ -908,7 +908,7 @@
           type="info"
           show-icon
           :style="{ marginBottom:'14px' }"
-          message="连接详情来自 Xray access.log 与当前系统连接状态。"
+          message="当前连接取自系统，连接时长由 Xray 计时，访问次数取自访问日志。"
           description="IP 归属仅在打开本弹窗时查询公共 IP 归属服务并缓存 24 小时；不会后台持续查询。">
         </a-alert>
 
@@ -946,6 +946,11 @@
         <a-tabs v-model="activityDetailTab" class="dui-activity-tabs">
           <a-tab-pane v-for="scope in ['current', 'all']" :key="scope"
             :tab="scope === 'current' ? '当前来源 IP' : '历史来源 IP'">
+            <p v-if="typeof activityDetail.connectionTimingActive === 'boolean'" class="ant-form-explain" style="margin-bottom:8px">
+              [[ activityDetail.connectionTimingActive
+                ? 'TCP 连接时长按来源 IP 累计，多条连接重叠时只计一次。'
+                : '当前核心未上报 TCP 连接计时，仅显示已记录的数据。' ]]
+            </p>
             <a-row :gutter="[8,8]" :style="{ marginBottom:'10px' }">
               <a-col :xs="24" :md="12">
                 <a-input-search v-model.trim="activityIpSearch"
@@ -957,9 +962,9 @@
                 <a-select v-model="activityIpSort" :style="{ width:'100%' }">
                   <a-select-option value="online">按当前连接</a-select-option>
                   <a-select-option value="count">按出现次数</a-select-option>
-                  <a-select-option value="last">按最近出现</a-select-option>
-                  <a-select-option value="first">按首次出现</a-select-option>
-                  <a-select-option value="duration">按活跃时长</a-select-option>
+                  <a-select-option value="last">按最后连接时间</a-select-option>
+                  <a-select-option value="first">按首次连接时间</a-select-option>
+                  <a-select-option value="duration">按连接时长</a-select-option>
                 </a-select>
               </a-col>
               <a-col :xs="6" :md="4">
@@ -998,13 +1003,13 @@
                 </div>
               </template>
               <template slot="firstSeen" slot-scope="text, record">
-                [[ formatActivityTime(record.firstSeen) ]]
+                [[ formatActivityTime(record.connectionTime && record.connectionTime.first) ]]
               </template>
               <template slot="lastSeen" slot-scope="text, record">
-                [[ formatActivityTime(record.lastSeen) ]]
+                [[ formatActivityTime(record.connectionTime && record.connectionTime.last) ]]
               </template>
               <template slot="duration" slot-scope="text, record">
-                [[ formatActivityDuration(record.durationSeconds) ]]
+                [[ record.connectionTime ? formatActivityDuration(record.connectionTime.seconds) : '—' ]]
               </template>
             </a-table>
           </a-tab-pane>
@@ -1454,9 +1459,9 @@
                 { title: '运营商 / ASN', key: 'carrier', width: 260, scopedSlots: { customRender: 'carrier' } },
                 { title: '次数', dataIndex: 'count', key: 'count', width: 80, align: 'center' },
                 { title: '当前连接', dataIndex: 'onlineConnections', key: 'onlineConnections', width: 95, align: 'center' },
-                { title: '首次出现', key: 'firstSeen', width: 170, scopedSlots: { customRender: 'firstSeen' } },
-                { title: '最近出现', key: 'lastSeen', width: 170, scopedSlots: { customRender: 'lastSeen' } },
-                { title: '活跃时长', key: 'duration', width: 120, scopedSlots: { customRender: 'duration' } },
+                { title: '首次连接时间', key: 'firstSeen', width: 170, scopedSlots: { customRender: 'firstSeen' } },
+                { title: '最后连接时间', key: 'lastSeen', width: 170, scopedSlots: { customRender: 'lastSeen' } },
+                { title: '连接时长', key: 'duration', width: 120, scopedSlots: { customRender: 'duration' } },
             ],
             activityDestinationColumns: [
                 { title: '网站 / 目标', dataIndex: 'host', key: 'host', width: 390, scopedSlots: { customRender: 'host' } },
@@ -1659,12 +1664,12 @@
                 return 'activity-level-danger';
             },
             formatActivityTime(ts) {
-                if (!ts) return '-';
+                if (!ts) return '—';
                 return moment.unix(Number(ts)).format('YYYY-MM-DD HH:mm:ss');
             },
             formatActivityDuration(seconds) {
                 seconds = Math.max(0, Number(seconds) || 0);
-                if (seconds <= 0) return '<1 分钟';
+                if (seconds < 60) return Math.floor(seconds) + ' 秒';
                 const days = Math.floor(seconds / 86400);
                 seconds %= 86400;
                 const hours = Math.floor(seconds / 3600);
@@ -1699,12 +1704,13 @@
                     let av, bv;
                     if (key === 'count') {
                         av = Number(a.count || 0); bv = Number(b.count || 0);
-                    } else if (key === 'last') {
-                        av = Number(a.lastSeen || 0); bv = Number(b.lastSeen || 0);
-                    } else if (key === 'first') {
-                        av = Number(a.firstSeen || 0); bv = Number(b.firstSeen || 0);
-                    } else if (key === 'duration') {
-                        av = Number(a.durationSeconds || 0); bv = Number(b.durationSeconds || 0);
+                    } else if (key === 'last' || key === 'first' || key === 'duration') {
+                        if (!a.connectionTime || !b.connectionTime) {
+                            if (!!a.connectionTime !== !!b.connectionTime) return a.connectionTime ? -1 : 1;
+                            return String(a.ip).localeCompare(String(b.ip));
+                        }
+                        const field = key === 'duration' ? 'seconds' : key;
+                        av = a.connectionTime[field]; bv = b.connectionTime[field];
                     } else {
                         av = Number(a.onlineConnections || 0); bv = Number(b.onlineConnections || 0);
                     }

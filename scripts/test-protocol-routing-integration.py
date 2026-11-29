@@ -163,6 +163,14 @@ with tempfile.TemporaryDirectory(prefix='dui-native-panel-test-') as tmp:
    row,form=add('shadowsocks' if protocol.startswith('ss') else protocol,setting,stream)
    out['settings']['vnext' if protocol in ('vless','vmess') else 'servers'][0]['port']=row['port']
    proc,cp=client(out,protocol);probe(cp)
+   if protocol=='vless':
+    # This fixture has access logging disabled. Only native lifecycle events can supply these timestamps.
+    wait_db("SELECT nanos FROM connection_times WHERE inbound_id=? AND user_scope=1 AND email=?", (row['id'],email),
+            lambda record:record[0]>0, 'authenticated TCP duration was not persisted')
+    for selector in ({'allUsers':'true'},{'email':email}):
+     details=api('inbounds/activity/details',{'inboundId':row['id'],'withGeo':'false',**selector})
+     timing=next(entry['connectionTime'] for entry in details['ips'] if entry['ip']=='127.0.0.1')
+     assert details['connectionTimingActive'] and 0<timing['first']<=timing['last'] and timing['seconds']>=0
    saved_client=json.loads(api('inbounds/get/'+str(row['id']))['settings'])['clients'][0]
    if protocol=='ss-aes128':assert saved_client['method']=='aes-128-gcm','saved SS user cipher was discarded'
    client_id=uid if protocol in ('vmess','vless') else (secret if protocol=='trojan' else email)

@@ -1,6 +1,8 @@
-# DUI Xray vx-26.11
+# DUI Xray vx-26.13
 
 Based on official XTLS/Xray-core v26.9.9. Complete reproducible modified source, platform binaries and SHA256 checksums are published together.
+
+- vx-26.13 reports native TCP connection lifetimes to the managing panel through a private inherited pipe on Linux. It records the first and latest connection starts and merges overlapping intervals per inbound and per authenticated user. UDP sessions and separate helper processes do not contribute to these totals.
 
 - vx-26.11 forwards UDP endpoint-override close and interrupt operations to the underlying pipes, allowing cancelled or timed-out forwarding tasks to exit. Regression tests cover cancellation, idle timeout, response errors, response draining and endpoint metadata. Existing routes, probe intervals and user settings remain unchanged.
 

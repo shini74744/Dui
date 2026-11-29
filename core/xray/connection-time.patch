@@ -1,0 +1,70 @@
+--- a/app/proxyman/inbound/worker.go
++++ b/app/proxyman/inbound/worker.go
+@@ -2,6 +2,7 @@
+ 
+ import (
+ 	"context"
++	"github.com/xtls/xray-core/common/duiconnectiontime"
+ 	"sync"
+ 	"sync/atomic"
+ 	"time"
+@@ -120,6 +121,10 @@
+ 	content.SniffingRequest = w.sniffingRequest
+ 	ctx = session.ContextWithContent(ctx, content)
+ 
++	ctx, endTiming := connectiontime.Begin(ctx, w.tag, int(w.port), conn.RemoteAddr())
++	if endTiming != nil {
++		defer endTiming()
++	}
+ 	if err := w.proxy.Process(ctx, net.Network_TCP, conn, w.dispatcher); err != nil {
+ 		errors.LogInfoInner(ctx, err, "connection ends")
+ 	}
+--- a/app/dispatcher/default.go
++++ b/app/dispatcher/default.go
+@@ -4,6 +4,7 @@
+ 	"context"
+ 	stderrors "errors"
+ 	"fmt"
++	"github.com/xtls/xray-core/common/duiconnectiontime"
+ 	"github.com/xtls/xray-core/common/duilimit"
+ 	"strings"
+ 	"sync"
+@@ -161,6 +162,9 @@
+ 	var user *protocol.MemoryUser
+ 	if sessionInbound != nil {
+ 		user = sessionInbound.User
++		if user != nil {
++			connectiontime.Identify(ctx, user.Email)
++		}
+ 	}
+ 
+ 	if user != nil && len(user.Email) > 0 {
+@@ -202,6 +206,9 @@
+ 	var user *protocol.MemoryUser
+ 	if sessionInbound != nil {
+ 		user = sessionInbound.User
++		if user != nil {
++			connectiontime.Identify(ctx, user.Email)
++		}
+ 	}
+ 
+ 	link.Reader = &buf.TimeoutWrapperReader{Reader: link.Reader}
+--- a/main/run.go
++++ b/main/run.go
+@@ -3,6 +3,7 @@
+ import (
+ 	"context"
+ 	"fmt"
++	"github.com/xtls/xray-core/common/duiconnectiontime"
+ 	"log"
+ 	"os"
+ 	"os/signal"
+@@ -98,6 +99,8 @@
+ 		os.Exit(0)
+ 	}
+ 
++	stopTiming := connectiontime.Start()
++	defer stopTiming()
+ 	if err := server.Start(); err != nil {
+ 		fmt.Println("Failed to start:", err)
+ 		os.Exit(-1)

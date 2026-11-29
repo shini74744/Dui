@@ -45,6 +45,7 @@ func initModels(db *gorm.DB) error {
 		&model.ManagedBlacklistEntry{},
 		&model.Setting{},
 		&model.ProbeHistory{},
+		&model.ConnectionTime{},
 		&model.InboundClientIps{},
 		&xray.ClientTraffic{},
 		&model.HistoryOfSeeders{},

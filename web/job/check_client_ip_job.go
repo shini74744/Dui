@@ -55,20 +55,26 @@ type InboundActivityStat struct {
 	Clients           map[string]ClientActivityStat `json:"clients"`
 }
 
+type SourceConnectionTime struct {
+	First   int64 `json:"first"`
+	Last    int64 `json:"last"`
+	Seconds int64 `json:"seconds"`
+}
 type ClientActivityIPDetail struct {
-	IP                string `json:"ip"`
-	Country           string `json:"country"`
-	Region            string `json:"region"`
-	City              string `json:"city"`
-	ASN               int    `json:"asn"`
-	ISP               string `json:"isp"`
-	Org               string `json:"org"`
-	Count             int    `json:"count"`
-	FirstSeen         int64  `json:"firstSeen"`
-	LastSeen          int64  `json:"lastSeen"`
-	DurationSeconds   int64  `json:"durationSeconds"`
-	OnlineConnections int    `json:"onlineConnections"`
-	Blocked           bool   `json:"blocked"`
+	ConnectionTime    *SourceConnectionTime `json:"connectionTime,omitempty"`
+	IP                string                `json:"ip"`
+	Country           string                `json:"country"`
+	Region            string                `json:"region"`
+	City              string                `json:"city"`
+	ASN               int                   `json:"asn"`
+	ISP               string                `json:"isp"`
+	Org               string                `json:"org"`
+	Count             int                   `json:"count"`
+	FirstSeen         int64                 `json:"firstSeen"`
+	LastSeen          int64                 `json:"lastSeen"`
+	DurationSeconds   int64                 `json:"durationSeconds"`
+	OnlineConnections int                   `json:"onlineConnections"`
+	Blocked           bool                  `json:"blocked"`
 }
 
 type ClientActivityDestinationDetail struct {
@@ -85,17 +91,18 @@ type ClientActivityDestinationDetail struct {
 }
 
 type ClientActivityDetails struct {
-	InboundID         int                               `json:"inboundId"`
-	Remark            string                            `json:"remark"`
-	Port              int                               `json:"port"`
-	Protocol          string                            `json:"protocol"`
-	Email             string                            `json:"email"`
-	SourceIPs         int                               `json:"sourceIps"`
-	OnlineConnections int                               `json:"onlineConnections"`
-	IPs               []ClientActivityIPDetail          `json:"ips"`
-	Destinations      []ClientActivityDestinationDetail `json:"destinations"`
-	LogBytesScanned   int64                             `json:"logBytesScanned"`
-	Note              string                            `json:"note"`
+	ConnectionTimingActive bool                              `json:"connectionTimingActive"`
+	InboundID              int                               `json:"inboundId"`
+	Remark                 string                            `json:"remark"`
+	Port                   int                               `json:"port"`
+	Protocol               string                            `json:"protocol"`
+	Email                  string                            `json:"email"`
+	SourceIPs              int                               `json:"sourceIps"`
+	OnlineConnections      int                               `json:"onlineConnections"`
+	IPs                    []ClientActivityIPDetail          `json:"ips"`
+	Destinations           []ClientActivityDestinationDetail `json:"destinations"`
+	LogBytesScanned        int64                             `json:"logBytesScanned"`
+	Note                   string                            `json:"note"`
 }
 
 type activityGeoCacheEntry struct {
@@ -520,6 +527,26 @@ func getActivityDetails(inboundID int, clientEmail *string, withGeo bool) (*Clie
 		}
 	}
 
+	result.ConnectionTimingActive = service.ConnectionTimingActive()
+	measuredIPs := make([]string, 0, len(ipMap)+len(currentSourceIPs))
+	for ip := range ipMap {
+		measuredIPs = append(measuredIPs, ip)
+	}
+	for ip := range currentSourceIPs {
+		if ipMap[ip] == nil {
+			measuredIPs = append(measuredIPs, ip)
+		}
+	}
+	times, err := service.SourceConnectionTimes(db, inboundID, clientEmail, measuredIPs)
+	if err != nil {
+		return nil, err
+	}
+	for ip, record := range times {
+		if ipMap[ip] == nil {
+			ipMap[ip] = &ipAggregate{Detail: ClientActivityIPDetail{IP: ip}}
+		}
+		ipMap[ip].Detail.ConnectionTime = &SourceConnectionTime{First: record.FirstConnected, Last: record.LastConnected, Seconds: record.Nanos / int64(time.Second)}
+	}
 	for ip, agg := range ipMap {
 		agg.Detail.OnlineConnections = currentSourceIPs[ip]
 		if agg.Detail.LastSeen >= agg.Detail.FirstSeen {
@@ -614,7 +641,7 @@ func getActivityDetails(inboundID int, clientEmail *string, withGeo bool) (*Clie
 func scanActivityHistory(result *ClientActivityDetails, visit func(string)) error {
 	logPath, err := xray.GetAccessLogPath()
 	if err != nil || logPath == "" || logPath == "none" {
-		result.Note = "Xray access log 未启用，无法显示历史来源 IP 和访问目标。"
+		result.Note = "Xray 访问日志未启用，访问次数和访问目标暂无日志数据。"
 		return nil
 	}
 	file, err := os.Open(logPath)
