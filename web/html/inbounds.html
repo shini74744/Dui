@@ -63,6 +63,14 @@
     }
   }
   @media (max-width: 768px) {
+    .ant-tabs.dui-activity-tabs {
+      margin-inline: 0;
+      padding-inline: 0;
+    }
+    .dui-activity-tabs .ant-tabs-nav .ant-tabs-tab {
+      margin-right: 0;
+      padding: 12px 6px;
+    }
     .ant-card-body {
       padding: .5rem;
     }
@@ -884,7 +892,8 @@
           <a-tag>[[ activityDetail.remark || '-' ]]</a-tag>
           <a-tag>端口 [[ activityDetail.port || '-' ]]</a-tag>
           <a-tag color="purple">用户 [[ activityDetail.email || '未填写 Email' ]]</a-tag>
-          <a-tag color="green">来源 IP [[ activityDetail.sourceIps || 0 ]]</a-tag>
+          <a-tag v-if="activityDetailTab === 'current'" color="green">当前来源 IP [[ currentActivityIPs.length ]]</a-tag>
+          <a-tag v-else color="green">历史来源 IP [[ activityDetail.sourceIps || 0 ]]</a-tag>
           <a-tag color="cyan">当前连接 [[ activityDetail.onlineConnections || 0 ]]</a-tag>
           <a-button size="small" icon="reload" @click="refreshClientActivityDetail">刷新</a-button>
         </a-space>
@@ -896,8 +905,9 @@
           :message="activityDetail.note">
         </a-alert>
 
-        <a-tabs default-active-key="1">
-          <a-tab-pane key="1" tab="来源 IP">
+        <a-tabs v-model="activityDetailTab" class="dui-activity-tabs">
+          <a-tab-pane v-for="scope in ['current', 'all']" :key="scope"
+            :tab="scope === 'current' ? '当前来源 IP' : '历史来源 IP'">
             <a-row :gutter="[8,8]" :style="{ marginBottom:'10px' }">
               <a-col :xs="24" :md="12">
                 <a-input-search v-model.trim="activityIpSearch"
@@ -922,7 +932,7 @@
             </a-row>
             <a-table
               :columns="activityIpColumns"
-              :data-source="filteredActivityIPs()"
+              :data-source="filteredActivityIPs(scope === 'current')"
               row-key="ip"
               size="small"
               bordered
@@ -1373,6 +1383,7 @@
             activityStats: {},
             activityDetailVisible: false,
             activityDetailLoading: false,
+            activityDetailTab: 'current',
             activityIpSearch: '',
             activityIpSort: 'online',
             activityIpSortDesc: true,
@@ -1629,9 +1640,10 @@
                 const parts = [record.country, record.region, record.city].filter(Boolean);
                 return parts.length ? parts.join(' / ') : '-';
             },
-            filteredActivityIPs() {
+            filteredActivityIPs(currentOnly) {
                 const keyword = String(this.activityIpSearch || '').trim().toLowerCase();
-                let rows = Array.isArray(this.activityDetail.ips) ? [...this.activityDetail.ips] : [];
+                const ips = currentOnly ? this.currentActivityIPs : this.activityDetail.ips;
+                let rows = Array.isArray(ips) ? [...ips] : [];
                 if (keyword) {
                     rows = rows.filter(row => {
                         const haystack = [
@@ -1790,6 +1802,7 @@
                 }
             },
             async openClientActivityDetail(record, client) {
+                this.activityDetailTab = 'current';
                 this.activityDetailVisible = true;
                 this.activityDetail = {
                     inboundId: Number(record.id),
@@ -3777,6 +3790,10 @@ async openPort(port) {
             }, 500)
         },
         computed: {
+            currentActivityIPs() {
+                const ips = this.activityDetail.ips;
+                return Array.isArray(ips) ? ips.filter(ip => ip.onlineConnections > 0) : [];
+            },
             total() {
                 let down = 0, up = 0, allTime = 0;
                 let clients = 0, deactive = [], depleted = [], expiring = [];
