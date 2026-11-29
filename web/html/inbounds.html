@@ -200,6 +200,30 @@
     font: inherit;
     outline: none;
   }
+  .activity-detail-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .activity-detail-toolbar .ant-tag {
+    max-width: 100%;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .activity-user-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+  }
+  .activity-user-filter .ant-select { width: 14rem; min-width: 0; }
+  @media (max-width: 576px) {
+    .activity-user-filter { width: 100%; }
+    .activity-user-filter .ant-select { flex: 1; }
+  }
   .activity-badge-button:hover {
     transform: translateY(-1px);
     border-color: rgba(24,144,255,.35);
@@ -645,7 +669,9 @@
                         <span v-else>{{ i18n "pages.inbounds.unlimited" }}</span>
                     </template>
                     <template slot="activity" slot-scope="text, dbInbound">
-                        <span class="activity-badge">
+                        <button type="button" class="activity-badge activity-badge-button"
+                            title="查看此入站的来源 IP 与连接详情"
+                            @click.stop="openClientActivityDetail(dbInbound)">
                             <span class="activity-value"
                                 :class="activityLevelClass('inbound', 'ip', getInboundActivity(dbInbound.id).sourceIps)">
                                 [[ getInboundActivity(dbInbound.id).sourceIps ]]
@@ -655,7 +681,7 @@
                                 :class="activityLevelClass('inbound', 'conn', getInboundActivity(dbInbound.id).onlineConnections)">
                                 [[ getInboundActivity(dbInbound.id).onlineConnections ]]
                             </span>
-                        </span>
+                        </button>
                     </template>
                     <template slot="traffic" slot-scope="text, dbInbound">
                       <a-popover :overlay-class-name="themeSwitcher.currentTheme">
@@ -873,12 +899,11 @@
       </a-spin>
     <a-modal
       v-model="activityDetailVisible"
-      title="用户连接详情"
+      :title="activityDetail.allUsers ? '入站连接详情' : '用户连接详情'"
       :class="themeSwitcher.currentTheme"
       :width="isMobile ? '96%' : '1180px'"
       :footer="null"
       :mask-closable="false">
-      <a-spin :spinning="activityDetailLoading" tip="正在读取连接与 IP 归属...">
         <a-alert
           type="info"
           show-icon
@@ -887,17 +912,30 @@
           description="IP 归属仅在打开本弹窗时查询公共 IP 归属服务并缓存 24 小时；不会后台持续查询。">
         </a-alert>
 
-        <a-space wrap :style="{ marginBottom:'12px' }">
+        <div class="activity-detail-toolbar">
           <a-tag color="blue">[[ activityDetail.protocol || '-' ]]</a-tag>
           <a-tag>[[ activityDetail.remark || '-' ]]</a-tag>
           <a-tag>端口 [[ activityDetail.port || '-' ]]</a-tag>
-          <a-tag color="purple">用户 [[ activityDetail.email || '未填写 Email' ]]</a-tag>
+          <div class="activity-user-filter">
+            <label for="activity-user-filter">用户</label>
+            <a-select id="activity-user-filter" show-search option-filter-prop="title"
+              :dropdown-class-name="themeSwitcher.currentTheme"
+              :value="activityDetail.allUsers ? 'all' : 'user:' + activityDetail.email"
+              @change="changeActivityUser">
+              <a-select-option value="all" title="全部用户">全部用户</a-select-option>
+              <a-select-option v-for="email in activityUserEmails" :key="'user:' + email"
+                :value="'user:' + email" :title="email || '未填写 Email'">
+                [[ email || '未填写 Email' ]]
+              </a-select-option>
+            </a-select>
+          </div>
           <a-tag v-if="activityDetailTab === 'current'" color="green">当前来源 IP [[ currentActivityIPs.length ]]</a-tag>
           <a-tag v-else color="green">历史来源 IP [[ activityDetail.sourceIps || 0 ]]</a-tag>
           <a-tag color="cyan">当前连接 [[ activityDetail.onlineConnections || 0 ]]</a-tag>
-          <a-button size="small" icon="reload" @click="refreshClientActivityDetail">刷新</a-button>
-        </a-space>
+          <a-button size="small" icon="reload" :loading="activityDetailLoading" @click="refreshClientActivityDetail">刷新</a-button>
+        </div>
 
+      <a-spin :spinning="activityDetailLoading" tip="正在读取连接与 IP 归属...">
         <a-alert v-if="activityDetail.note"
           type="warning"
           show-icon
@@ -1052,7 +1090,7 @@
         <a-descriptions-item label="当前入站">
           [[ activityDetail.protocol ]] / [[ activityDetail.remark ]] - [[ activityDetail.port ]]
         </a-descriptions-item>
-        <a-descriptions-item v-if="activityBlockKind !== 'sourceIP'" label="当前用户">
+        <a-descriptions-item v-if="activityBlockKind !== 'sourceIP' && !activityDetail.allUsers" label="当前用户">
           [[ activityDetail.email || '未填写 Email' ]]
         </a-descriptions-item>
       </a-descriptions>
@@ -1064,7 +1102,7 @@
               <a-radio value="global">全局拉黑</a-radio>
               <a-radio value="client" :disabled="!activityDetail.email">仅当前端口下这个用户</a-radio>
             </a-radio-group>
-            <div v-if="!activityDetail.email" :style="{ marginTop:'6px', opacity:.68 }">
+            <div v-if="!activityDetail.email && !activityDetail.allUsers" :style="{ marginTop:'6px', opacity:.68 }">
               当前客户端未填写 Email，无法使用“仅当前用户”匹配。
             </div>
           </a-form-item>
@@ -1383,6 +1421,7 @@
             activityStats: {},
             activityDetailVisible: false,
             activityDetailLoading: false,
+            activityDetailRequest: 0,
             activityDetailTab: 'current',
             activityIpSearch: '',
             activityIpSort: 'online',
@@ -1398,6 +1437,7 @@
             activityBlockValue: '',
             activityDetail: {
                 inboundId: 0,
+                allUsers: true,
                 remark: '',
                 port: 0,
                 protocol: '',
@@ -1770,38 +1810,33 @@
                     this.activityBlockBusy = false;
                 }
             },
-            async loadClientActivityDetail(inboundId, email) {
+            async refreshClientActivityDetail() {
+                const { inboundId, email, allUsers } = this.activityDetail;
+                if (!inboundId) return;
+                const request = ++this.activityDetailRequest;
                 this.activityDetailLoading = true;
                 try {
                     const msg = await HttpUtil.post('/dui/api/inbounds/activity/details', {
                         inboundId: Number(inboundId),
-                        email: email || '',
+                        email,
+                        allUsers,
                         withGeo: true,
                     });
+                    if (request !== this.activityDetailRequest) return;
                     if (msg.success && msg.obj) {
-                        this.activityDetail = Object.assign({
-                            inboundId: Number(inboundId),
-                            remark: '',
-                            port: 0,
-                            protocol: '',
-                            email: email || '',
-                            sourceIps: 0,
-                            onlineConnections: 0,
-                            ips: [],
-                            destinations: [],
-                            note: '',
-                        }, msg.obj);
+                        this.activityDetail = { ...this.activityDetail, ...msg.obj };
                     } else {
                         this.$message.error(msg.msg || '读取用户连接详情失败');
                     }
                 } catch (e) {
+                    if (request !== this.activityDetailRequest) return;
                     console.error('Failed to load client activity detail:', e);
                     this.$message.error('读取用户连接详情失败');
                 } finally {
-                    this.activityDetailLoading = false;
+                    if (request === this.activityDetailRequest) this.activityDetailLoading = false;
                 }
             },
-            async openClientActivityDetail(record, client) {
+            async openClientActivityDetail(record, client = null) {
                 this.activityDetailTab = 'current';
                 this.activityDetailVisible = true;
                 this.activityDetail = {
@@ -1809,21 +1844,23 @@
                     remark: record.remark || '',
                     port: Number(record.port) || 0,
                     protocol: String(record.protocol || '').toUpperCase(),
-                    email: client.email || '',
+                    email: client ? (client.email || '').trim() : '',
+                    allUsers: client === null,
                     sourceIps: 0,
                     onlineConnections: 0,
                     ips: [],
                     destinations: [],
                     note: '',
                 };
-                await this.loadClientActivityDetail(record.id, client.email || '');
+                await this.refreshClientActivityDetail();
             },
-            async refreshClientActivityDetail() {
-                if (!this.activityDetail.inboundId) return;
-                await this.loadClientActivityDetail(
-                    this.activityDetail.inboundId,
-                    this.activityDetail.email || ''
-                );
+            async changeActivityUser(value) {
+                this.activityDetail = {
+                    ...this.activityDetail,
+                    allUsers: value === 'all', email: value === 'all' ? '' : value.slice('user:'.length),
+                    sourceIps: 0, onlineConnections: 0, ips: [], destinations: [], note: '',
+                };
+                await this.refreshClientActivityDetail();
             },
             async startActivityRefreshLoop() {
                 await this.getActivityStats();
@@ -3790,6 +3827,13 @@ async openPort(port) {
             }, 500)
         },
         computed: {
+            activityUserEmails() {
+                const inbound = this.dbInbounds.find(row => row.id === this.activityDetail.inboundId);
+                const clients = inbound && this.getInboundClients(inbound);
+                if (!Array.isArray(clients)) return [];
+                const emails = clients.map(client => (client.email || '').trim());
+                return [...new Set(emails.filter(email => email || clients.length === 1))];
+            },
             currentActivityIPs() {
                 const ips = this.activityDetail.ips;
                 return Array.isArray(ips) ? ips.filter(ip => ip.onlineConnections > 0) : [];

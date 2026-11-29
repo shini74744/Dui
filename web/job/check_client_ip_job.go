@@ -355,6 +355,14 @@ func activityOutbound(route string) string {
 }
 
 func GetClientActivityDetails(inboundID int, email string, withGeo bool) (*ClientActivityDetails, error) {
+	return getActivityDetails(inboundID, &email, withGeo)
+}
+
+func GetInboundActivityDetails(inboundID int, withGeo bool) (*ClientActivityDetails, error) {
+	return getActivityDetails(inboundID, nil, withGeo)
+}
+
+func getActivityDetails(inboundID int, clientEmail *string, withGeo bool) (*ClientActivityDetails, error) {
 	db := database.GetDB()
 	if db == nil {
 		return nil, fmt.Errorf("数据库不可用")
@@ -374,10 +382,13 @@ func GetClientActivityDetails(inboundID int, email string, withGeo bool) (*Clien
 		return nil, err
 	}
 
-	email = strings.TrimSpace(email)
-	singleClient := len(settings.Clients) == 1
-	if !singleClient && email == "" {
-		return nil, fmt.Errorf("多用户入站需要填写客户端 Email 才能准确区分连接")
+	email := ""
+	filterClient := clientEmail != nil && len(settings.Clients) != 1
+	if clientEmail != nil {
+		email = strings.TrimSpace(*clientEmail)
+		if filterClient && email == "" {
+			return nil, fmt.Errorf("多用户入站需要填写客户端 Email 才能准确区分连接")
+		}
 	}
 
 	result := &ClientActivityDetails{
@@ -388,39 +399,6 @@ func GetClientActivityDetails(inboundID int, email string, withGeo bool) (*Clien
 		Email:        email,
 		IPs:          []ClientActivityIPDetail{},
 		Destinations: []ClientActivityDestinationDetail{},
-	}
-
-	logPath, err := xray.GetAccessLogPath()
-	if err != nil || logPath == "" || logPath == "none" {
-		result.Note = "Xray access log 未启用，无法显示历史来源 IP 和访问目标。"
-		return result, nil
-	}
-
-	file, err := os.Open(logPath)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-
-	stat, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	const maxLogBytes int64 = 64 * 1024 * 1024
-	start := int64(0)
-	if stat.Size() > maxLogBytes {
-		start = stat.Size() - maxLogBytes
-		result.Note = "access.log 较大，详情仅统计最近 64 MiB 日志。"
-	}
-	if _, err := file.Seek(start, io.SeekStart); err != nil {
-		return nil, err
-	}
-
-	scanner := bufio.NewScanner(file)
-	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
-	if start > 0 {
-		// Drop the first partial line after seeking into a large log.
-		scanner.Scan()
 	}
 
 	type ipAggregate struct {
@@ -437,28 +415,29 @@ func GetClientActivityDetails(inboundID int, email string, withGeo bool) (*Clien
 		inboundTag = fmt.Sprintf("inbound-%d", inbound.Port)
 	}
 
-	for scanner.Scan() {
-		line := scanner.Text()
+	err := scanActivityHistory(result, func(line string) {
 		if !strings.Contains(line, "["+inboundTag+" ") {
-			continue
+			return
 		}
 		m := activityDetailLineRegex.FindStringSubmatch(line)
-		if len(m) < 10 {
-			continue
-		}
-
-		logEmail := strings.TrimSpace(m[9])
-		if !singleClient && !strings.EqualFold(logEmail, email) {
-			continue
+		if len(m) < 10 || !strings.HasPrefix(m[8], inboundTag+" ") {
+			return
 		}
 
 		seen := parseActivityLogTime(m[1])
 		if seen.IsZero() {
-			continue
+			return
 		}
 		sourceNetwork := strings.ToLower(strings.TrimSpace(m[2]))
 		sourceIP := normalizeActivityIP(strings.Trim(m[3], "[]"))
-		sourcePort := m[4]
+		sourceEndpoint := stdnet.JoinHostPort(sourceIP, m[4])
+		if filterClient && !strings.EqualFold(strings.TrimSpace(m[9]), email) {
+			if sourceNetwork != "udp" {
+				// A later TCP session can reuse an earlier client's source port.
+				delete(sourceEndpointDest, sourceEndpoint)
+			}
+			return
+		}
 		network := strings.ToLower(strings.TrimSpace(m[5]))
 		if network == "" {
 			network = sourceNetwork
@@ -508,11 +487,11 @@ func GetClientActivityDetails(inboundID int, email string, withGeo bool) (*Clien
 			destAgg.Detail.LastSeen = seen.Unix()
 		}
 
-		sourceEndpoint := stdnet.JoinHostPort(sourceIP, sourcePort)
-		sourceEndpointDest[sourceEndpoint] = destKey
-	}
-	result.LogBytesScanned = stat.Size() - start
-	if err := scanner.Err(); err != nil {
+		if sourceNetwork != "udp" {
+			sourceEndpointDest[sourceEndpoint] = destKey
+		}
+	})
+	if err != nil {
 		return nil, err
 	}
 
@@ -526,7 +505,7 @@ func GetClientActivityDetails(inboundID int, email string, withGeo bool) (*Clien
 			}
 			sourceIP := normalizeActivityIP(conn.Raddr.IP)
 			sourceEndpoint := stdnet.JoinHostPort(sourceIP, strconv.Itoa(int(conn.Raddr.Port)))
-			if !singleClient {
+			if filterClient {
 				if _, ok := sourceEndpointDest[sourceEndpoint]; !ok {
 					continue
 				}
@@ -630,6 +609,44 @@ func GetClientActivityDetails(inboundID int, email string, withGeo bool) (*Clien
 	result.SourceIPs = len(result.IPs)
 	result.OnlineConnections = currentConnections
 	return result, nil
+}
+
+func scanActivityHistory(result *ClientActivityDetails, visit func(string)) error {
+	logPath, err := xray.GetAccessLogPath()
+	if err != nil || logPath == "" || logPath == "none" {
+		result.Note = "Xray access log 未启用，无法显示历史来源 IP 和访问目标。"
+		return nil
+	}
+	file, err := os.Open(logPath)
+	if os.IsNotExist(err) {
+		result.Note = "尚无访问日志记录。"
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	stat, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	const maxLogBytes int64 = 64 * 1024 * 1024
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
+	result.LogBytesScanned = stat.Size()
+	if stat.Size() > maxLogBytes {
+		if _, err := file.Seek(-maxLogBytes, io.SeekEnd); err != nil {
+			return err
+		}
+		result.LogBytesScanned = maxLogBytes
+		result.Note = "access.log 较大，详情仅统计最近 64 MiB 日志。"
+		scanner.Scan() // Skip the first partial line.
+	}
+	for scanner.Scan() {
+		visit(scanner.Text())
+	}
+	return scanner.Err()
 }
 
 func GetInboundActivityStats() map[int]InboundActivityStat {

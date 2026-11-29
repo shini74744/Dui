@@ -413,6 +413,7 @@ func (a *InboundController) activity(c *gin.Context) {
 type activityDetailsForm struct {
 	InboundID int    `json:"inboundId" form:"inboundId"`
 	Email     string `json:"email" form:"email"`
+	AllUsers  bool   `json:"allUsers" form:"allUsers"`
 	WithGeo   bool   `json:"withGeo" form:"withGeo"`
 }
 
@@ -424,6 +425,15 @@ func (a *InboundController) activityDetails(c *gin.Context) {
 	}
 	if form.InboundID <= 0 {
 		jsonMsg(c, "连接详情参数无效", fmt.Errorf("invalid inbound id"))
+		return
+	}
+	if form.AllUsers {
+		if form.Email != "" {
+			jsonMsg(c, "请选择全部用户或单个用户", fmt.Errorf("conflicting activity filters"))
+			return
+		}
+		details, err := job.GetInboundActivityDetails(form.InboundID, form.WithGeo)
+		jsonObj(c, details, err)
 		return
 	}
 	details, err := job.GetClientActivityDetails(form.InboundID, form.Email, form.WithGeo)
