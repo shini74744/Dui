@@ -84,11 +84,6 @@
       </a-input-group>
     </a-form-item>
 
-    <a-form-item label='{{ i18n "pages.xray.rules.InboundTag" }}'>
-      <a-select data-dui="route-inbounds" :value="ruleModal.rule.inboundTag" @change="ruleModal.changeInbounds($event)" option-filter-prop="label" mode="multiple" :dropdown-class-name="themeSwitcher.currentTheme">
-        <a-select-option v-for="tag in ruleModal.inboundTags" :key="tag" :value="tag" :label="ruleModal.inboundLabel(tag)" :title="tag">[[ ruleModal.inboundLabel(tag) ]]</a-select-option>
-      </a-select>
-    </a-form-item>
     <a-form-item>
       <template slot="label">
         <a-tooltip>
@@ -117,9 +112,26 @@
       </template>
       <a-input v-model.trim="ruleModal.rule.port"></a-input>
     </a-form-item>
+    <a-form-item label='{{ i18n "pages.xray.rules.InboundTag" }}'>
+      <a-select data-dui="route-inbounds" :value="ruleModal.rule.inboundTag" @change="ruleModal.changeInbounds($event)" option-filter-prop="label" mode="multiple" :dropdown-class-name="themeSwitcher.currentTheme">
+        <a-select-option v-for="tag in ruleModal.inboundTags" :key="tag" :value="tag" :label="ruleModal.inboundLabel(tag)" :title="tag">[[ ruleModal.inboundLabel(tag) ]]</a-select-option>
+      </a-select>
+    </a-form-item>
     <a-form-item label='{{ i18n "pages.xray.rules.OutboundTag" }}'>
       <a-select data-dui="route-primary" v-model="ruleModal.rule.outboundTag" @change="ruleModal.primaryChanged()" :dropdown-class-name="themeSwitcher.currentTheme">
         <a-select-option v-for="tag in ruleModal.outboundTags" :value="tag">[[ tag ]]</a-select-option>
+      </a-select>
+    </a-form-item>
+    <a-form-item>
+      <template slot="label">
+        <a-tooltip>
+          <template slot="title">
+            <span>{{ i18n "pages.xray.balancer.balancerDesc" }}</span>
+          </template> {{ i18n "pages.xray.rules.BalancerTag" }} <a-icon type="question-circle"></a-icon>
+        </a-tooltip>
+      </template>
+      <a-select v-model="ruleModal.rule.balancerTag" :dropdown-class-name="themeSwitcher.currentTheme">
+        <a-select-option v-for="tag in ruleModal.balancerTags" :value="tag">[[ tag ]]</a-select-option>
       </a-select>
     </a-form-item>
     <a-form-item v-if="ruleModal.directFamilyAvailable() && !ruleModal.rule.fallbackTag" label='{{ i18n "pages.xray.rules.ipFamily" }}'>
@@ -142,18 +154,6 @@
         <a-select-option v-for="tag in ruleModal.probeTags.filter(t => t !== ruleModal.rule.outboundTag)" :key="tag" :value="tag">[[ tag ]]</a-select-option>
       </a-select>
       <div style="font-size:12px;line-height:1.7;opacity:.7;margin-top:6px">[[ ruleModal.healthText().fallbackHelp ]]</div>
-    </a-form-item>
-    <a-form-item>
-      <template slot="label">
-        <a-tooltip>
-          <template slot="title">
-            <span>{{ i18n "pages.xray.balancer.balancerDesc" }}</span>
-          </template> {{ i18n "pages.xray.rules.BalancerTag" }} <a-icon type="question-circle"></a-icon>
-        </a-tooltip>
-      </template>
-      <a-select v-model="ruleModal.rule.balancerTag" :dropdown-class-name="themeSwitcher.currentTheme">
-        <a-select-option v-for="tag in ruleModal.balancerTags" :value="tag">[[ tag ]]</a-select-option>
-      </a-select>
     </a-form-item>
   </a-form>
 
