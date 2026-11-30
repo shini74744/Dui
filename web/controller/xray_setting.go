@@ -29,6 +29,7 @@ func (a *XraySettingController) initRouter(g *gin.RouterGroup) {
 	g = g.Group("/xray")
 
 	g.POST("/", a.getXraySetting)
+	g.GET("/routingUsers", a.getRoutingUsers)
 	g.POST("/update", a.updateSetting)
 	g.GET("/getXrayResult", a.getXrayResult)
 	g.GET("/probeHistory", a.getProbeHistory)
@@ -61,6 +62,11 @@ func (a *XraySettingController) initRouter(g *gin.RouterGroup) {
 	g.POST("/ruleSet/resolveURL", a.resolveRuleSetURL)
 	g.POST("/ruleSet/resolveURLs", a.resolveRuleSetURLs)
 	g.POST("/ruleSet/resolveMany", a.resolveRuleSetMany)
+}
+
+func (a *XraySettingController) getRoutingUsers(c *gin.Context) {
+	users, err := a.InboundService.GetRoutingUsers()
+	jsonObj(c, users, err)
 }
 
 func (a *XraySettingController) getXraySetting(c *gin.Context) {

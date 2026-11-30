@@ -542,6 +542,12 @@
 "title" = "实用导航"
 
 [pages.xray.rules]
+"selectUsers" = "搜索或输入用户电子邮件"
+"ipFamily" = "出站 IP 版本"
+"inheritFamily" = "沿用出口设置"
+"onlyIPv4" = "仅 IPv4"
+"onlyIPv6" = "仅 IPv6"
+"guardAhead" = "这条用户规则会排在现有入站 IP 版本限制之前。"
 "first" = "置顶"
 "last" = "置底"
 "up" = "向上"

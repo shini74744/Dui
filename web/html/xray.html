@@ -542,6 +542,28 @@
     };
   }
 
+  // Only recognize the explicit IP-family guard immediately before its matching
+  // inbound default. Other deny rules and their priority belong to the user.
+  function duiUserRuleInsertIndex(rules, outbounds, rule) {
+    if (!rule?.user?.length) return rules.length;
+    const requested = rule.inboundTag || [];
+    const overlaps = tags => Array.isArray(tags) && tags.length > 0 &&
+      (!requested.length || requested.some(tag => tags.includes(tag)));
+    const index = rules.findIndex((deny, i) => {
+      const next = rules[i + 1];
+      if (!next || !overlaps(deny.inboundTag) || !Array.isArray(next.inboundTag) ||
+          deny.inboundTag.length !== next.inboundTag.length || !deny.inboundTag.every(tag => next.inboundTag.includes(tag))) return false;
+      if (Object.keys(deny).some(k => !['type','inboundTag','ip','outboundTag'].includes(k)) ||
+          Object.keys(next).some(k => !['type','inboundTag','outboundTag'].includes(k))) return false;
+      const target = outbounds.find(o => o.tag === next.outboundTag);
+      const strategy = target?.settings?.targetStrategy || target?.settings?.domainStrategy;
+      const cidr = strategy === 'ForceIPv6' ? '0.0.0.0/0' : strategy === 'ForceIPv4' ? '::/0' : '';
+      return !!cidr && target.protocol === 'freedom' && deny.ip?.length === 1 && deny.ip[0] === cidr &&
+        outbounds.some(o => o.tag === deny.outboundTag && o.protocol === 'blackhole');
+    });
+    return index < 0 ? rules.length : index;
+  }
+
   function duiBuildRoutingGroups(rawRules, outbounds = []) {
     const rules = Array.isArray(rawRules) ? rawRules : [];
     const groups = [];
@@ -1792,7 +1814,9 @@
             const list = Array.isArray(rules) ? rules : [rules];
             const validRules = list.filter(rule => JSON.stringify(rule).length > 3);
             if (validRules.length > 0) {
-              this.templateSettings.routing.rules.push(...validRules);
+              const raw = this.templateSettings.routing.rules;
+              const at = duiUserRuleInsertIndex(raw, this.templateSettings.outbounds, validRules[validRules.length - 1]);
+              raw.splice(at, 0, ...validRules);
               duiCleanupHiddenBlacklistOutbounds(this.templateSettings);
               this.routingRuleSettings = JSON.stringify(this.templateSettings.routing.rules);
               if (validRules.some(r => r.fallbackTag))
@@ -1817,7 +1841,10 @@
             const list = Array.isArray(rules) ? rules : [rules];
             const validRules = list.filter(rule => JSON.stringify(rule).length > 3);
             if (validRules.length > 0) {
-              this.templateSettings.routing.rules.splice(startIndex, physicalCount, ...validRules);
+              const raw = this.templateSettings.routing.rules;
+              raw.splice(startIndex, physicalCount);
+              const at = Math.min(startIndex, duiUserRuleInsertIndex(raw, this.templateSettings.outbounds, validRules[validRules.length - 1]));
+              raw.splice(at, 0, ...validRules);
               duiCleanupHiddenBlacklistOutbounds(this.templateSettings);
               this.routingRuleSettings = JSON.stringify(this.templateSettings.routing.rules);
               if (validRules.some(r => r.fallbackTag))

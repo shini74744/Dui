@@ -1,6 +1,8 @@
 package xray
 
 import (
+	"x-ui/internal/routefamily"
+
 	"bytes"
 	"context"
 	"encoding/json"
@@ -13,6 +15,9 @@ import (
 // the core's raw diagnostics: they can echo node credentials or private keys.
 func ValidateConfig(cfg *Config) error {
 	if err := ValidateStrategyObservatorySupport(cfg); err != nil {
+		return err
+	}
+	if err := routefamily.CheckCore(GetBinaryPath(), cfg.OutboundConfigs); err != nil {
 		return err
 	}
 	if err := ValidateCloseWaitSupport(cfg); err != nil {

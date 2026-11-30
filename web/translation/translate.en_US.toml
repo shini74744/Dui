@@ -524,6 +524,12 @@
 "title" = "Practical Navigation"
 
 [pages.xray.rules]
+"selectUsers" = "Search or enter user email"
+"ipFamily" = "Outbound IP version"
+"inheritFamily" = "Use outbound settings"
+"onlyIPv4" = "IPv4 only"
+"onlyIPv6" = "IPv6 only"
+"guardAhead" = "This user rule will be placed before the inbound IP family restrictions."
 "first" = "First"
 "last" = "Last"
 "up" = "Up"

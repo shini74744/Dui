@@ -2,6 +2,8 @@
 package update
 
 import (
+	"x-ui/internal/routefamily"
+
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
@@ -572,6 +574,9 @@ func ValidateBinary(j *Job) error {
 		}
 		if e != nil || !json.Valid(data) {
 			return errors.New("config_unavailable")
+		}
+		if err := routefamily.CheckCore(path, data); err != nil {
+			return err
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()

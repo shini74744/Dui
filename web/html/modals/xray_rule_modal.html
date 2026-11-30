@@ -92,7 +92,13 @@
           </template> {{ i18n "pages.xray.rules.User" }} <a-icon type="question-circle"></a-icon>
         </a-tooltip>
       </template>
-      <a-input v-model.trim="ruleModal.rule.user"></a-input>
+      <a-select data-dui="routing-users" mode="tags" v-model="ruleModal.rule.user"
+        :token-separators="[',','，']" :max-tag-count="3" :dropdown-class-name="themeSwitcher.currentTheme"
+        :filter-option="false" @search="ruleModal.userSearch = $event"
+        placeholder='{{ i18n "pages.xray.rules.selectUsers" }}' style="width:100%">
+        <a-select-option v-for="email in ruleModal.userOptions()" :key="email" :value="email">[[ email ]]</a-select-option>
+      </a-select>
+      <small v-if="ruleModal.legacyGuardAhead()" style="display:block;line-height:1.5">{{ i18n "pages.xray.rules.guardAhead" }}</small>
     </a-form-item>
     <a-form-item>
       <template slot="label">
@@ -110,11 +116,18 @@
       </a-select>
     </a-form-item>
     <a-form-item label='{{ i18n "pages.xray.rules.OutboundTag" }}'>
-      <a-select v-model="ruleModal.rule.outboundTag" @change="ruleModal.primaryChanged()" :dropdown-class-name="themeSwitcher.currentTheme">
+      <a-select data-dui="route-primary" v-model="ruleModal.rule.outboundTag" @change="ruleModal.primaryChanged()" :dropdown-class-name="themeSwitcher.currentTheme">
         <a-select-option v-for="tag in ruleModal.outboundTags" :value="tag">[[ tag ]]</a-select-option>
       </a-select>
     </a-form-item>
-    <a-form-item label="Fallback" v-if="ruleModal.primaryProbeable() && !ruleModal.rule.balancerTag">
+    <a-form-item v-if="ruleModal.directFamilyAvailable() && !ruleModal.rule.fallbackTag" label='{{ i18n "pages.xray.rules.ipFamily" }}'>
+      <a-select data-dui="route-family" v-model="ruleModal.rule.duiIpFamily" :dropdown-class-name="themeSwitcher.currentTheme">
+        <a-select-option value="">{{ i18n "pages.xray.rules.inheritFamily" }}</a-select-option>
+        <a-select-option value="ipv4">{{ i18n "pages.xray.rules.onlyIPv4" }}</a-select-option>
+        <a-select-option value="ipv6">{{ i18n "pages.xray.rules.onlyIPv6" }}</a-select-option>
+      </a-select>
+    </a-form-item>
+    <a-form-item label="Fallback" v-if="ruleModal.primaryProbeable() && !ruleModal.rule.balancerTag && !ruleModal.rule.duiIpFamily">
       <a-select v-model="ruleModal.rule.fallbackTag" :allow-clear="true" :dropdown-class-name="themeSwitcher.currentTheme">
         <a-select-option v-for="tag in ruleModal.probeTags.filter(t => t !== ruleModal.rule.outboundTag)" :key="tag" :value="tag">[[ tag ]]</a-select-option>
       </a-select>
@@ -602,6 +615,7 @@
       blacklistAction: String(source._blacklistAction || source.blacklistAction || 'deny'),
       blacklistRedirect: String(source._blacklistRedirect || source.blacklistRedirect || ''),
     };
+    if (source.duiIpFamily) normalized.duiIpFamily = source.duiIpFamily;
     if (source.fallbackTag) normalized.fallbackTag = String(source.fallbackTag);
     return duiBlacklistHash(JSON.stringify(normalized));
   }
@@ -1379,7 +1393,8 @@
       sourcePort: "",
       network: "",
       sourceIP: "",
-      user: "",
+      user: [],
+      duiIpFamily: "",
       inboundTag: [],
       protocol: [],
       attrs: [],
@@ -1390,10 +1405,33 @@
     probeTags: [],
     healthText() {return DuiProbeI18n.get(LanguageManager.getLanguage())},
     primaryProbeable() {return this.probeTags.includes(this.rule.outboundTag)},
-    primaryChanged() {if (!this.primaryProbeable() || this.rule.fallbackTag === this.rule.outboundTag) this.rule.fallbackTag = ''},
+    primaryChanged() {if (!this.directFamilyAvailable()) this.rule.duiIpFamily = ''; if (!this.primaryProbeable() || this.rule.fallbackTag === this.rule.outboundTag) this.rule.fallbackTag = ''},
     inboundTags: [],
     outboundTags: [],
     users: [],
+    userSearch: '',
+    async loadUsers() {
+      this.userSearch = '';
+      try {
+        const msg = await HttpUtil.get('/dui/xray/routingUsers');
+        if (msg.success && Array.isArray(msg.obj)) this.users = msg.obj;
+      } catch (_) { /* Users can still enter an email manually. */ }
+    },
+    userOptions() {
+      const query = this.userSearch.toLowerCase();
+      return this.users.filter(x => x.toLowerCase().includes(query)).slice(0,100);
+    },
+    directFamilyAvailable() {
+      const out = (app.templateSettings.outbounds || []).find(o => o.tag === this.rule.outboundTag);
+      return !this.rule.balancerTag && out?.protocol === 'freedom' &&
+        !out.proxySettings?.tag && !out.streamSettings?.sockopt?.dialerProxy && !out.settings?.redirect;
+    },
+    legacyGuardAhead() {
+      if (!this.rule.user.length) return false;
+      const rules = app.templateSettings.routing.rules;
+      return duiUserRuleInsertIndex(rules, app.templateSettings.outbounds, this.rule) < this.physicalIndex;
+    },
+    physicalIndex: 0,
     balancerTags: [],
     blacklistSummary() {
       const domainCount = ruleAdvancedSplit(this.rule.blacklistDomain).length;
@@ -1519,7 +1557,8 @@
         this.rule.sourcePort = rule.sourcePort;
         this.rule.network = rule.network;
         this.rule.sourceIP = rule.sourceIP ? rule.sourceIP.join(',') : [];
-        this.rule.user = rule.user ? rule.user.join(',') : [];
+        this.rule.user = Array.isArray(rule.user) ? rule.user.slice() : [];
+        this.rule.duiIpFamily = rule.duiIpFamily || '';
         this.rule.inboundTag = rule.inboundTag;
         this.rule.protocol = rule.protocol;
         this.rule.attrs = rule.attrs ? Object.entries(rule.attrs) : [];
@@ -1540,7 +1579,8 @@
           sourcePort: "",
           network: "",
           sourceIP: "",
-          user: "",
+          user: [],
+      duiIpFamily: "",
           inboundTag: [],
           protocol: [],
           attrs: [],
@@ -1550,6 +1590,8 @@
         }
       }
       this.isEdit = isEdit;
+      this.physicalIndex = isEdit ? (rule._physicalIndexes?.[0] ?? app.templateSettings.routing.rules.length) : app.templateSettings.routing.rules.length;
+      this.loadUsers();
       ruleDomainAdvanced.resetForRule();
       if (isEdit && this.originalSourceFingerprint && app.routeSourceMap) {
         const savedSourceIDs = app.routeSourceMap[this.originalSourceFingerprint];
@@ -1612,6 +1654,7 @@
       delete blacklistCommon.ip;
       delete blacklistCommon.outboundTag;
       delete blacklistCommon.fallbackTag;
+      delete blacklistCommon.duiIpFamily;
       delete blacklistCommon.balancerTag;
       blacklistCommon.outboundTag = blacklistTag;
 
@@ -1638,7 +1681,8 @@
       rule.sourcePort = value.sourcePort;
       rule.network = value.network;
       rule.sourceIP = value.sourceIP.length > 0 ? value.sourceIP.split(',') : [];
-      rule.user = value.user.length > 0 ? value.user.split(',') : [];
+      rule.user = [...new Set(value.user.map(x => x.trim()).filter(Boolean))];
+      if (value.duiIpFamily && !value.fallbackTag && this.directFamilyAvailable()) rule.duiIpFamily = value.duiIpFamily;
       rule.inboundTag = value.inboundTag;
       rule.protocol = value.protocol;
       rule.attrs = Object.fromEntries(value.attrs);

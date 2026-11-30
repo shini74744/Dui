@@ -531,6 +531,12 @@
 "title" = "實用導覽"
 
 [pages.xray.rules]
+"selectUsers" = "搜尋或輸入使用者電子郵件"
+"ipFamily" = "出站 IP 版本"
+"inheritFamily" = "沿用出口設定"
+"onlyIPv4" = "僅 IPv4"
+"onlyIPv6" = "僅 IPv6"
+"guardAhead" = "這條使用者規則會排在現有入站 IP 版本限制之前。"
 "first" = "置頂"
 "last" = "置底"
 "up" = "向上"

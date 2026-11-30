@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"x-ui/xray"
+
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -231,7 +233,7 @@ func (a *ServerController) getXrayLogs(c *gin.Context) {
 			}
 			switch o.Protocol {
 			case "freedom":
-				freedoms = append(freedoms, o.Tag)
+				freedoms = append(freedoms, o.Tag, xray.FamilyOutboundTag(o.Tag, "ipv4"), xray.FamilyOutboundTag(o.Tag, "ipv6"))
 			case "blackhole":
 				blackholes = append(blackholes, o.Tag)
 			}

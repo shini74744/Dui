@@ -337,6 +337,9 @@ func (s *XrayService) buildXrayConfig(maintainTraffic bool) (*xray.Config, error
 	if err := applyNetworkExitPolicyToXrayConfig(xrayConfig); err != nil {
 		return nil, err
 	}
+	if err := xray.ApplyRouteIPFamilies(xrayConfig); err != nil {
+		return nil, err
+	}
 	if err := applyXraySocketPolicy(xrayConfig); err != nil {
 		return nil, err
 	}
