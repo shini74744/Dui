@@ -141,12 +141,16 @@
         <a-select-option value="ipv6">{{ i18n "pages.xray.rules.onlyIPv6" }}</a-select-option>
       </a-select>
     </a-form-item>
-    <a-form-item v-if="ruleModal.rule.duiIpFamily && ruleModal.directFamilyAvailable()" label='{{ i18n "pages.xray.rules.sourceAddress" }}'>
-      <a-select data-dui="route-source" v-model="ruleModal.rule.duiSourceIP" show-search option-filter-prop="label" :loading="ruleModal.sourcesLoading" :dropdown-class-name="themeSwitcher.currentTheme" style="width:100%">
+    <a-form-item v-if="ruleModal.rule.duiIpFamily && ruleModal.directFamilyAvailable()" label='{{ i18n "pages.xray.rules.sourceAddress" }}' :validate-status="ruleModal.sourceTouched && ruleModal.sourceError() ? 'error' : undefined" :help="ruleModal.sourceTouched && ruleModal.sourceError() || undefined">
+      <a-select data-dui="route-source" :value="ruleModal.manualSource ? 'manual' : ruleModal.rule.duiSourceIP" @change="ruleModal.chooseSource($event)" show-search option-filter-prop="label" :loading="ruleModal.sourcesLoading" :dropdown-class-name="themeSwitcher.currentTheme" style="width:100%">
         <a-select-option value="" label='{{ i18n "pages.xray.rules.autoSource" }}'>{{ i18n "pages.xray.rules.autoSource" }}</a-select-option>
+        <a-select-option value="manual" label='{{ i18n "pages.xray.rules.manualSource" }}'>{{ i18n "pages.xray.rules.manualSource" }}</a-select-option>
         <a-select-option v-for="item in ruleModal.sourceOptions()" :key="item.address" :value="item.address" :label="item.address + ' ' + item.interface" :title="item.address + ' · ' + item.interface">[[ item.address ]] · [[ item.interface ]]</a-select-option>
-        <a-select-option v-if="ruleModal.missingSource()" :value="ruleModal.rule.duiSourceIP" disabled>[[ ruleModal.rule.duiSourceIP ]] · {{ i18n "pages.xray.rules.sourceMissing" }}</a-select-option>
       </a-select>
+      <a-input v-if="ruleModal.manualSource" data-dui="route-source-input" v-model.trim="ruleModal.rule.duiSourceIP" @blur="ruleModal.sourceTouched = true"
+        :placeholder="ruleModal.rule.duiIpFamily === 'ipv4' ? '192.0.2.1' : '2001:db8::1'" aria-label='{{ i18n "pages.xray.rules.sourceAddress" }}'
+        autocomplete="off" autocapitalize="none" :spellcheck="false" style="margin-top:6px;width:100%"></a-input>
+      <small v-if="ruleModal.manualSource && ruleModal.sourceTouched && !ruleModal.sourceError() && ruleModal.missingSource()" style="display:block;line-height:1.5">{{ i18n "pages.xray.rules.sourceMissing" }}</small>
       <a-button v-if="ruleModal.sourcesFailed" type="link" size="small" @click="ruleModal.loadSources()">{{ i18n "pages.xray.rules.retrySources" }}</a-button>
     </a-form-item>
     <a-form-item label="Fallback" v-if="ruleModal.primaryProbeable() && !ruleModal.rule.balancerTag && !ruleModal.rule.duiIpFamily">
@@ -1379,6 +1383,22 @@
     }
   };
 
+  // URL canonicalizes IPv6. Require a literal first so URL syntax cannot become an address.
+  function duiCanonicalSourceIP(input, family) {
+    const ip = String(input || '').trim();
+    if (family === 'ipv4') {
+      const parts = ip.split('.');
+      if (parts.length !== 4 || parts.some(p => !/^(0|[1-9]\d{0,2})$/.test(p) || Number(p) > 255)) return '';
+      const first = Number(parts[0]);
+      return first === 127 || (first >= 224 && first <= 239) || ip === '0.0.0.0' || ip === '255.255.255.255' ? '' : ip;
+    }
+    if (family !== 'ipv6' || !ip.includes(':') || !/^[\da-f:.]+$/i.test(ip)) return '';
+    try {
+      const canonical = new URL('http://[' + ip + ']').hostname.slice(1, -1);
+      return canonical === '::' || canonical === '::1' || /^(ff|fe[89ab]|::ffff:)/.test(canonical) ? '' : canonical;
+    } catch (_) { return '' }
+  }
+
   const ruleModal = {
     title: '',
     visible: false,
@@ -1418,14 +1438,32 @@
     healthText() {return DuiProbeI18n.get(LanguageManager.getLanguage())},
     primaryProbeable() {return this.probeTags.includes(this.rule.outboundTag)},
     primaryChanged() {
-      this.rule.duiSourceIP = '';
+      this.chooseSource('');
       if (!this.directFamilyAvailable()) this.changeFamily('');
       if (!this.primaryProbeable() || this.rule.fallbackTag === this.rule.outboundTag) this.rule.fallbackTag = '';
     },
     changeFamily(family) {
       this.rule.duiIpFamily = family;
-      this.rule.duiSourceIP = '';
+      this.chooseSource('');
       this.loadSources();
+    },
+    manualSource: false, sourceTouched: false,
+    chooseSource(value) {
+      this.manualSource = value === 'manual';
+      this.sourceTouched = false;
+      if (this.manualSource) {
+        Vue.nextTick(() => document.querySelector('[data-dui="route-source-input"]')?.focus());
+      } else {
+        this.rule.duiSourceIP = value;
+      }
+    },
+    sourceError() {
+      if (!this.manualSource || !this.rule.duiIpFamily) return '';
+      const ip = duiCanonicalSourceIP(this.rule.duiSourceIP, this.rule.duiIpFamily);
+      if (!ip) return this.rule.duiIpFamily === 'ipv4' ? '{{ i18n "pages.xray.rules.invalidSourceV4" }}' : '{{ i18n "pages.xray.rules.invalidSourceV6" }}';
+      const bind = this.boundSource();
+      if (bind && bind !== ip) return '{{ i18n "pages.xray.rules.boundSource" }} ' + bind;
+      return '';
     },
     sources: [], sourcesLoading: false, sourcesFailed: false, sourceRequest: 0,
     async loadSources() {
@@ -1439,17 +1477,22 @@
       this.sourcesLoading = false;
       this.sourcesFailed = !msg.success || !Array.isArray(msg.obj);
       if (!this.sourcesFailed) this.sources = msg.obj;
+      if (this.rule.duiSourceIP && (this.sourcesFailed || this.missingSource())) this.manualSource = true;
     },
-    sourceOptions() {
+    boundSource() {
       let bind = (app.templateSettings.outbounds || []).find(o => o.tag === this.rule.outboundTag)?.sendThrough;
       if (bind && bind.includes(':')) {
         try {bind = new URL('http://[' + bind + ']').hostname.slice(1,-1)} catch (_) { /* Keep the configured value. */ }
       }
-      return this.sources.filter(s => s.family === this.rule.duiIpFamily &&
-        (!bind || bind === '0.0.0.0' || bind === '::' || s.address === bind));
+      return bind === '0.0.0.0' || bind === '::' ? '' : bind;
+    },
+    sourceOptions() {
+      const bind = this.boundSource();
+      return this.sources.filter(s => s.family === this.rule.duiIpFamily && (!bind || s.address === bind));
     },
     missingSource() {
-      return this.rule.duiSourceIP && !this.sourcesLoading && !this.sourcesFailed && !this.sourceOptions().some(s => s.address === this.rule.duiSourceIP);
+      const ip = duiCanonicalSourceIP(this.rule.duiSourceIP, this.rule.duiIpFamily);
+      return ip && !this.sourcesLoading && !this.sourcesFailed && !this.sourceOptions().some(s => s.address === ip);
     },
     inboundTags: [],
     outboundTags: [],
@@ -1593,6 +1636,11 @@
         app.$message.warning('{{ i18n "pages.xray.rules.reviewUsers" }}');
         return;
       }
+      if (ruleModal.manualSource) {
+        ruleModal.sourceTouched = true;
+        if (ruleModal.sourceError()) return;
+        ruleModal.rule.duiSourceIP = duiCanonicalSourceIP(ruleModal.rule.duiSourceIP, ruleModal.rule.duiIpFamily);
+      }
       ruleModal.normalizeBlacklist();
       const hasBlacklist = ruleAdvancedSplit(ruleModal.rule.blacklistIP).length > 0 || ruleAdvancedSplit(ruleModal.rule.blacklistDomain).length > 0;
       if (hasBlacklist && ruleModal.rule.blacklistAction === 'redirect') {
@@ -1675,6 +1723,8 @@
       this.isEdit = isEdit;
       this.physicalIndex = isEdit ? (rule._physicalIndexes?.[0] ?? app.templateSettings.routing.rules.length) : app.templateSettings.routing.rules.length;
       this.scopeChanged = false;
+      this.manualSource = false;
+      this.sourceTouched = false;
       this.loadUsers();
       this.loadSources();
       ruleDomainAdvanced.resetForRule();
