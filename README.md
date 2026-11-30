@@ -9,13 +9,17 @@ Dui 是面向 Linux VPS 的 Xray 管理面板，提供入站、出站、路由�
 
 ## 当前发布版本
 
-文档核对日期：2026-10-17。后续版本请以 [Releases](https://github.com/shini74744/Dui/releases) 为准。
+文档核对日期为 2026-11-30。后续版本见 [Releases](https://github.com/shini74744/Dui/releases)。
 
 | 组件 | 版本 | 说明 |
 | --- | --- | --- |
-| 面板 | [v26.9.60](https://github.com/shini74744/Dui/releases/tag/v26.9.60) | 仅改入站备注不重载，新增用户关联路由提示，优化长名称和折叠动画 |
-| DUI 核心 | [vx-26.10](https://github.com/shini74744/Dui/releases/tag/vx-26.10) | 基于 Xray v26.9.9；单独出口主备、分级故障切换与相同参数探测复用，保留 WireGuard 升级兼容 |
+| 面板 | [v26.9.70](https://github.com/shini74744/Dui/releases/tag/v26.9.70) | 按入站筛选用户，为直连规则选择 IPv4 或 IPv6，支持选择或手填出站源地址 |
+| DUI 核心 | [vx-26.14](https://github.com/shini74744/Dui/releases/tag/vx-26.14) | 基于 Xray v26.9.9，随面板安装包提供，支持访问日志和错误日志自动轮转 |
 | 辅助协议组件 | 随面板安装包发布 | TUIC、MTProto 与 AmneziaWG 的能力和平台支持见 [组件说明](core/helpers/README.md) |
+
+面板的 `v26.9.*` 与核心的 `vx-26.*` 独立编号。首页分别显示两个组件的已安装版本与可用更新；核心的上游版本、构建来源记录在 `BUILD.json` 中。
+
+### 历史版本说明
 
 v26.9.54 / vx-26.9 修复旧配置含 WARP/WireGuard 时的更新校验冲突，无需删除已有出口。详情见 [后台更新及旧版兼容](docs/verified-updates.md)。
 
@@ -31,13 +35,12 @@ v26.9.59 修复入站搜索后展开用户列表为空的问题：搜索命中�
 
 v26.9.60 保存纯入站备注时不重载入站，保留当前连接；修改端口、协议及其他设置仍按原流程处理。用户名称旁的小图标可查看关联路由，编辑窗口内默认收起，点击平滑展开；长名称自动换行，不挤占流量区域。修改用户名（电子邮件）时会提醒检查引用它的规则，不自动改写路由。
 
-面板的 `v26.9.*` 与核心的 `vx-26.*` 独立编号。首页分别显示两个组件的已安装版本与可用更新；核心的上游版本、构建来源记录在 `BUILD.json` 中。
-
 ## 使用文档
 
 | 内容 | 文档 |
 | --- | --- |
 | 首页更新提示、后台下载、完整性校验、失败恢复和旧版升级 | [后台更新](docs/verified-updates.md) |
+| 按入站选择用户，设置直连 IP 版本、网卡地址或手填源 IP | [按用户分流与出站源地址](docs/user-routing.md) |
 | 出站改名后同步路由、负载均衡、探测和链式出站引用 | [出站同步保存](docs/outbound-reference-sync.md) |
 | 鼠标/手机拖动出站排序、默认出口 | [出站排序](docs/outbound-order.md) |
 | 面板服务器端下载/上传测速、实时 Ping、单/多线程与流量限制 | [出站测速](docs/outbound-speedtest.md) |
@@ -72,7 +75,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/shini74744/Dui/main/install.sh
 安装指定版本，例如：
 
 ```bash
-VERSION=v26.9.51
+VERSION=v26.9.70
 bash <(curl -Ls "https://raw.githubusercontent.com/shini74744/Dui/${VERSION}/install.sh") "${VERSION}"
 ```
 
@@ -113,6 +116,7 @@ x-ui update
 
 ## 出站与路由使用要点
 
+- 要让同一入站的用户分别走 IPv4 或 IPv6，先选入站和用户，再选直连出口。目标端口留空可匹配所有目标端口。完整示例见 [按用户分流与出站源地址](docs/user-routing.md)。
 - 修改出站地址、端口、密码等参数且标签不变时，原路由继续通过同一标签引用该出站。
 - 修改标签时，可用“同步保存”一并更新相关引用；弹窗确认后仍需点击页面“保存”才生效。
 - 先点普通“确定”后，可以在同一页面草稿中重新编辑并补做同步。待同步记录不会跨页面刷新保存。
