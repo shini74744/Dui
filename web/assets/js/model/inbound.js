@@ -1277,6 +1277,11 @@ class Inbound extends XrayCommonClass {
         this.sniffing = new Sniffing();
     }
 
+    static endpointAuthority(address, port) {
+        const host = address.includes(':') && !address.startsWith('[') ? '[' + address + ']' : address;
+        return host + ':' + port;
+    }
+
     genVmessLink(address = '', port = this.port, forceTls, remark = '', clientId, security) {
         if (this.protocol !== Protocols.VMESS) {
             return '';
@@ -1442,7 +1447,7 @@ class Inbound extends XrayCommonClass {
             params.set("security", "none");
         }
 
-        const link = `vless://${uuid}@${address}:${port}`;
+        const link = `vless://${uuid}@${Inbound.endpointAuthority(address, port)}`;
         const url = new URL(link);
         for (const [key, value] of params) {
             url.searchParams.set(key, value)
@@ -1524,7 +1529,7 @@ class Inbound extends XrayCommonClass {
         if (this.isSS2022) password.push(settings.password);
         if (this.isSSMultiUser) password.push(clientPassword);
 
-        let link = `ss://${Base64.encode(`${settings.method}:${password.join(':')}`, true)}@${address}:${port}`;
+        let link = `ss://${Base64.encode(`${settings.method}:${password.join(':')}`, true)}@${Inbound.endpointAuthority(address, port)}`;
         const url = new URL(link);
         for (const [key, value] of params) {
             url.searchParams.set(key, value)
@@ -1622,7 +1627,7 @@ class Inbound extends XrayCommonClass {
             params.set("security", "none");
         }
 
-        const link = `trojan://${clientPassword}@${address}:${port}`;
+        const link = `trojan://${clientPassword}@${Inbound.endpointAuthority(address, port)}`;
         const url = new URL(link);
         for (const [key, value] of params) {
             url.searchParams.set(key, value)
@@ -1643,7 +1648,7 @@ class Inbound extends XrayCommonClass {
         txt += `[Peer]\n`
         txt += `PublicKey = ${this.settings.pubKey}\n`
         txt += `AllowedIPs = 0.0.0.0/0, ::/0\n`
-        txt += `Endpoint = ${address}:${port}`
+        txt += `Endpoint = ${Inbound.endpointAuthority(address, port)}`
         if (this.settings.peers[peerId].psk) {
             txt += `\nPresharedKey = ${this.settings.peers[peerId].psk}`
         }

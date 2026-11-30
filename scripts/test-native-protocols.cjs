@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('path');
-const ctx=vm.createContext({assert,URLSearchParams,console,location:{hostname:'test.example'},RandomUtil:{randomShortIds:()=>['abcdef12'],randomInteger:()=>43210,randomUUID:()=> 'example-auth',randomLowerAndNum:()=> 'example',randomSeq:()=> 'example'},ObjectUtil:{clone:x=>x,isEmpty:x=>x==null,isArrEmpty:x=>!x?.length},DateUtil:{},Date});
+const ctx=vm.createContext({assert,URL,URLSearchParams,console,location:{hostname:'test.example'},RandomUtil:{randomShortIds:()=>['abcdef12'],randomInteger:()=>43210,randomUUID:()=> 'example-auth',randomLowerAndNum:()=> 'example',randomSeq:()=> 'example'},ObjectUtil:{clone:x=>x,isEmpty:x=>x==null,isArrEmpty:x=>!x?.length},DateUtil:{},Date});
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../web/assets/js/model/inbound.js'),'utf8'),ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../web/assets/js/model/dbinbound.js'),'utf8'),ctx);
 vm.runInContext(`
@@ -19,5 +19,20 @@ i.protocol=Protocols.MIXED;assert.equal(i.network,'tcp');assert.equal(i.listen,'
 i.protocol=Protocols.TUN;assert.equal(i.port,0);assert.equal(i.listen,'');assert.equal(i.clients,null);assert.equal(i.settings.autoSystemRoutingTable.length,0);
 assert.deepEqual(Inbound.fromJson(i.toJson()).toJson(),i.toJson());
 i.protocol=Protocols.VLESS;assert(i.port>0);assert.equal(i.network,'tcp');
+for (const [address, expected] of [
+    ['2001:db8::42', '[2001:db8::42]'],
+    ['[2001:db8::42]', '[2001:db8::42]'],
+    ['192.0.2.20', '192.0.2.20'],
+    ['node.example.com', 'node.example.com'],
+]) {
+    i.listen = address;
+    i.port = 443;
+    const [entry] = i.genAllLinks('qr-test', '-ieo', i.clients[0]);
+    const url = new URL(entry.link);
+    assert.equal(url.hostname, expected);
+    assert.equal(url.port, '443');
+    assert.equal(url.username, i.clients[0].id);
+}
+
 `,ctx);
 console.log('Hysteria/Mixed/TUN defaults, protocol changes, auth/rate/link serialization passed');
