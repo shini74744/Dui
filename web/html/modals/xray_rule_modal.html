@@ -84,6 +84,11 @@
       </a-input-group>
     </a-form-item>
 
+    <a-form-item label='{{ i18n "pages.xray.rules.InboundTag" }}'>
+      <a-select data-dui="route-inbounds" :value="ruleModal.rule.inboundTag" @change="ruleModal.changeInbounds($event)" option-filter-prop="label" mode="multiple" :dropdown-class-name="themeSwitcher.currentTheme">
+        <a-select-option v-for="tag in ruleModal.inboundTags" :key="tag" :value="tag" :label="ruleModal.inboundLabel(tag)" :title="tag">[[ ruleModal.inboundLabel(tag) ]]</a-select-option>
+      </a-select>
+    </a-form-item>
     <a-form-item>
       <template slot="label">
         <a-tooltip>
@@ -92,12 +97,14 @@
           </template> {{ i18n "pages.xray.rules.User" }} <a-icon type="question-circle"></a-icon>
         </a-tooltip>
       </template>
-      <a-select data-dui="routing-users" mode="tags" v-model="ruleModal.rule.user"
+      <a-select data-dui="routing-users" :mode="ruleModal.rule.inboundTag.length ? 'multiple' : 'tags'" v-model="ruleModal.rule.user"
         :token-separators="[',','，']" :max-tag-count="3" :dropdown-class-name="themeSwitcher.currentTheme"
         :filter-option="false" @search="ruleModal.userSearch = $event"
-        placeholder='{{ i18n "pages.xray.rules.selectUsers" }}' style="width:100%">
+        :placeholder="ruleModal.rule.inboundTag.length ? '{{ i18n "pages.xray.rules.selectUsers" }}' : '{{ i18n "pages.xray.rules.selectInboundFirst" }}'" :loading="ruleModal.usersLoading" :not-found-content="null" style="width:100%">
         <a-select-option v-for="email in ruleModal.userOptions()" :key="email" :value="email">[[ email ]]</a-select-option>
       </a-select>
+      <small v-if="ruleModal.staleUsers().length" style="display:block;line-height:1.5">{{ i18n "pages.xray.rules.unmatchedUsers" }} [[ ruleModal.staleUsers().join(', ') ]]</small>
+      <a-button v-if="ruleModal.usersFailed" type="link" size="small" @click="ruleModal.loadUsers()">{{ i18n "pages.xray.rules.retryUsers" }}</a-button>
       <small v-if="ruleModal.legacyGuardAhead()" style="display:block;line-height:1.5">{{ i18n "pages.xray.rules.guardAhead" }}</small>
     </a-form-item>
     <a-form-item>
@@ -110,22 +117,25 @@
       </template>
       <a-input v-model.trim="ruleModal.rule.port"></a-input>
     </a-form-item>
-    <a-form-item label='{{ i18n "pages.xray.rules.InboundTag" }}'>
-      <a-select v-model="ruleModal.rule.inboundTag" mode="multiple" :dropdown-class-name="themeSwitcher.currentTheme">
-        <a-select-option v-for="tag in ruleModal.inboundTags" :value="tag">[[ tag ]]</a-select-option>
-      </a-select>
-    </a-form-item>
     <a-form-item label='{{ i18n "pages.xray.rules.OutboundTag" }}'>
       <a-select data-dui="route-primary" v-model="ruleModal.rule.outboundTag" @change="ruleModal.primaryChanged()" :dropdown-class-name="themeSwitcher.currentTheme">
         <a-select-option v-for="tag in ruleModal.outboundTags" :value="tag">[[ tag ]]</a-select-option>
       </a-select>
     </a-form-item>
     <a-form-item v-if="ruleModal.directFamilyAvailable() && !ruleModal.rule.fallbackTag" label='{{ i18n "pages.xray.rules.ipFamily" }}'>
-      <a-select data-dui="route-family" v-model="ruleModal.rule.duiIpFamily" :dropdown-class-name="themeSwitcher.currentTheme">
+      <a-select data-dui="route-family" :value="ruleModal.rule.duiIpFamily" @change="ruleModal.changeFamily($event)" :dropdown-class-name="themeSwitcher.currentTheme">
         <a-select-option value="">{{ i18n "pages.xray.rules.inheritFamily" }}</a-select-option>
         <a-select-option value="ipv4">{{ i18n "pages.xray.rules.onlyIPv4" }}</a-select-option>
         <a-select-option value="ipv6">{{ i18n "pages.xray.rules.onlyIPv6" }}</a-select-option>
       </a-select>
+    </a-form-item>
+    <a-form-item v-if="ruleModal.rule.duiIpFamily && ruleModal.directFamilyAvailable()" label='{{ i18n "pages.xray.rules.sourceAddress" }}'>
+      <a-select data-dui="route-source" v-model="ruleModal.rule.duiSourceIP" show-search option-filter-prop="label" :loading="ruleModal.sourcesLoading" :dropdown-class-name="themeSwitcher.currentTheme" style="width:100%">
+        <a-select-option value="" label='{{ i18n "pages.xray.rules.autoSource" }}'>{{ i18n "pages.xray.rules.autoSource" }}</a-select-option>
+        <a-select-option v-for="item in ruleModal.sourceOptions()" :key="item.address" :value="item.address" :label="item.address + ' ' + item.interface" :title="item.address + ' · ' + item.interface">[[ item.address ]] · [[ item.interface ]]</a-select-option>
+        <a-select-option v-if="ruleModal.missingSource()" :value="ruleModal.rule.duiSourceIP" disabled>[[ ruleModal.rule.duiSourceIP ]] · {{ i18n "pages.xray.rules.sourceMissing" }}</a-select-option>
+      </a-select>
+      <a-button v-if="ruleModal.sourcesFailed" type="link" size="small" @click="ruleModal.loadSources()">{{ i18n "pages.xray.rules.retrySources" }}</a-button>
     </a-form-item>
     <a-form-item label="Fallback" v-if="ruleModal.primaryProbeable() && !ruleModal.rule.balancerTag && !ruleModal.rule.duiIpFamily">
       <a-select v-model="ruleModal.rule.fallbackTag" :allow-clear="true" :dropdown-class-name="themeSwitcher.currentTheme">
@@ -616,6 +626,7 @@
       blacklistRedirect: String(source._blacklistRedirect || source.blacklistRedirect || ''),
     };
     if (source.duiIpFamily) normalized.duiIpFamily = source.duiIpFamily;
+    if (source.duiSourceIP) normalized.duiSourceIP = source.duiSourceIP;
     if (source.fallbackTag) normalized.fallbackTag = String(source.fallbackTag);
     return duiBlacklistHash(JSON.stringify(normalized));
   }
@@ -1395,6 +1406,7 @@
       sourceIP: "",
       user: [],
       duiIpFamily: "",
+      duiSourceIP: "",
       inboundTag: [],
       protocol: [],
       attrs: [],
@@ -1405,21 +1417,86 @@
     probeTags: [],
     healthText() {return DuiProbeI18n.get(LanguageManager.getLanguage())},
     primaryProbeable() {return this.probeTags.includes(this.rule.outboundTag)},
-    primaryChanged() {if (!this.directFamilyAvailable()) this.rule.duiIpFamily = ''; if (!this.primaryProbeable() || this.rule.fallbackTag === this.rule.outboundTag) this.rule.fallbackTag = ''},
+    primaryChanged() {
+      this.rule.duiSourceIP = '';
+      if (!this.directFamilyAvailable()) this.changeFamily('');
+      if (!this.primaryProbeable() || this.rule.fallbackTag === this.rule.outboundTag) this.rule.fallbackTag = '';
+    },
+    changeFamily(family) {
+      this.rule.duiIpFamily = family;
+      this.rule.duiSourceIP = '';
+      this.loadSources();
+    },
+    sources: [], sourcesLoading: false, sourcesFailed: false, sourceRequest: 0,
+    async loadSources() {
+      const request = ++this.sourceRequest;
+      this.sources = [];
+      this.sourcesFailed = false;
+      this.sourcesLoading = !!this.rule.duiIpFamily;
+      if (!this.sourcesLoading) return;
+      const msg = await HttpUtil.get('/dui/xray/routingIPSources');
+      if (request !== this.sourceRequest) return;
+      this.sourcesLoading = false;
+      this.sourcesFailed = !msg.success || !Array.isArray(msg.obj);
+      if (!this.sourcesFailed) this.sources = msg.obj;
+    },
+    sourceOptions() {
+      let bind = (app.templateSettings.outbounds || []).find(o => o.tag === this.rule.outboundTag)?.sendThrough;
+      if (bind && bind.includes(':')) {
+        try {bind = new URL('http://[' + bind + ']').hostname.slice(1,-1)} catch (_) { /* Keep the configured value. */ }
+      }
+      return this.sources.filter(s => s.family === this.rule.duiIpFamily &&
+        (!bind || bind === '0.0.0.0' || bind === '::' || s.address === bind));
+    },
+    missingSource() {
+      return this.rule.duiSourceIP && !this.sourcesLoading && !this.sourcesFailed && !this.sourceOptions().some(s => s.address === this.rule.duiSourceIP);
+    },
     inboundTags: [],
     outboundTags: [],
     users: [],
     userSearch: '',
+    userRequest: 0, usersLoading: false, usersFailed: false, scopeChanged: false,
+    inboundLabel(tag) { return app.routingInboundLabels[tag] || tag },
+    changeInbounds(tags) {
+      this.rule.inboundTag = tags;
+      this.scopeChanged = true;
+      this.loadUsers();
+    },
     async loadUsers() {
+      const request = ++this.userRequest;
+      const tags = this.rule.inboundTag;
+      this.users = [];
       this.userSearch = '';
+      this.usersFailed = false;
+      this.usersLoading = tags.length > 0;
+      if (!this.usersLoading) return;
       try {
-        const msg = await HttpUtil.get('/dui/xray/routingUsers');
-        if (msg.success && Array.isArray(msg.obj)) this.users = msg.obj;
-      } catch (_) { /* Users can still enter an email manually. */ }
+        const msg = await HttpUtil.postForm('/dui/xray/routingUsers', {inboundTags: JSON.stringify(tags)});
+        if (request !== this.userRequest) return;
+        if (!msg.success || !Array.isArray(msg.obj)) throw new Error('routing users');
+        const names = new Set(msg.obj);
+        for (const ib of app.templateSettings.inbounds || []) {
+          if (tags.includes(ib.tag) && Array.isArray(ib.settings?.clients)) {
+            for (const c of ib.settings.clients) if (typeof c.email === 'string' && c.email) names.add(c.email);
+          }
+        }
+        this.users = Array.from(names);
+      } catch (_) {
+        if (request === this.userRequest) this.usersFailed = true;
+      } finally {
+        if (request === this.userRequest) this.usersLoading = false;
+      }
     },
     userOptions() {
-      const query = this.userSearch.toLowerCase();
-      return this.users.filter(x => x.toLowerCase().includes(query)).slice(0,100);
+      if (!this.rule.inboundTag.length) return [];
+      const query = this.userSearch.trim();
+      const options = this.users.filter(x => x.toLowerCase().includes(query.toLowerCase())).slice(0,100);
+      if (query.startsWith('regexp:') && query.length > 7 && !options.includes(query)) options.push(query);
+      return options;
+    },
+    staleUsers() {
+      if (!this.scopeChanged || !this.rule.inboundTag.length || this.usersLoading || this.usersFailed) return [];
+      return this.rule.user.filter(u => !u.startsWith('regexp:') && !this.users.includes(u));
     },
     directFamilyAvailable() {
       const out = (app.templateSettings.outbounds || []).find(o => o.tag === this.rule.outboundTag);
@@ -1512,6 +1589,10 @@
         app.$message.warning('出站 Tag 和负载均衡 Tag 只能选择一个');
         return;
       }
+      if (ruleModal.staleUsers().length || (ruleModal.scopeChanged && ruleModal.rule.user.length && (ruleModal.usersLoading || ruleModal.usersFailed))) {
+        app.$message.warning('{{ i18n "pages.xray.rules.reviewUsers" }}');
+        return;
+      }
       ruleModal.normalizeBlacklist();
       const hasBlacklist = ruleAdvancedSplit(ruleModal.rule.blacklistIP).length > 0 || ruleAdvancedSplit(ruleModal.rule.blacklistDomain).length > 0;
       if (hasBlacklist && ruleModal.rule.blacklistAction === 'redirect') {
@@ -1559,7 +1640,8 @@
         this.rule.sourceIP = rule.sourceIP ? rule.sourceIP.join(',') : [];
         this.rule.user = Array.isArray(rule.user) ? rule.user.slice() : [];
         this.rule.duiIpFamily = rule.duiIpFamily || '';
-        this.rule.inboundTag = rule.inboundTag;
+        this.rule.duiSourceIP = rule.duiSourceIP || '';
+        this.rule.inboundTag = (rule.inboundTag || []).slice();
         this.rule.protocol = rule.protocol;
         this.rule.attrs = rule.attrs ? Object.entries(rule.attrs) : [];
         this.rule.outboundTag = rule.outboundTag;
@@ -1581,6 +1663,7 @@
           sourceIP: "",
           user: [],
       duiIpFamily: "",
+      duiSourceIP: "",
           inboundTag: [],
           protocol: [],
           attrs: [],
@@ -1591,7 +1674,9 @@
       }
       this.isEdit = isEdit;
       this.physicalIndex = isEdit ? (rule._physicalIndexes?.[0] ?? app.templateSettings.routing.rules.length) : app.templateSettings.routing.rules.length;
+      this.scopeChanged = false;
       this.loadUsers();
+      this.loadSources();
       ruleDomainAdvanced.resetForRule();
       if (isEdit && this.originalSourceFingerprint && app.routeSourceMap) {
         const savedSourceIDs = app.routeSourceMap[this.originalSourceFingerprint];
@@ -1602,15 +1687,10 @@
           ruleDomainAdvanced.sourceDetectionMessage = '已恢复这条路由之前保存的自定义标签来源';
         }
       }
-      this.inboundTags = app.templateSettings.inbounds.filter((i) => !ObjectUtil.isEmpty(i.tag)).map(obj => obj.tag);
-      this.inboundTags.push(...app.inboundTags);
-      if (app.enableDNS && !ObjectUtil.isEmpty(app.dnsTag)) this.inboundTags.push(app.dnsTag)
+      this.inboundTags = app.routingInboundTags;
       this.probeTags = DuiStrategyProbes.probeable(app.templateSettings);
       this.outboundTags = ["", ...app.templateSettings.outbounds.filter((o) => !ObjectUtil.isEmpty(o.tag) && !String(o.tag).startsWith('__dui_blacklist_')).map(obj => obj.tag)];
       if (app.templateSettings.reverse) {
-        if (app.templateSettings.reverse.bridges) {
-          this.inboundTags.push(...app.templateSettings.reverse.bridges.map(b => b.tag));
-        }
         if (app.templateSettings.reverse.portals) this.outboundTags.push(...app.templateSettings.reverse.portals.map(b => b.tag));
       }
       if (app.templateSettings.routing && app.templateSettings.routing.balancers) {
@@ -1655,6 +1735,7 @@
       delete blacklistCommon.outboundTag;
       delete blacklistCommon.fallbackTag;
       delete blacklistCommon.duiIpFamily;
+      delete blacklistCommon.duiSourceIP;
       delete blacklistCommon.balancerTag;
       blacklistCommon.outboundTag = blacklistTag;
 
@@ -1682,7 +1763,10 @@
       rule.network = value.network;
       rule.sourceIP = value.sourceIP.length > 0 ? value.sourceIP.split(',') : [];
       rule.user = [...new Set(value.user.map(x => x.trim()).filter(Boolean))];
-      if (value.duiIpFamily && !value.fallbackTag && this.directFamilyAvailable()) rule.duiIpFamily = value.duiIpFamily;
+      if (value.duiIpFamily && !value.fallbackTag && this.directFamilyAvailable()) {
+        rule.duiIpFamily = value.duiIpFamily;
+        if (value.duiSourceIP) rule.duiSourceIP = value.duiSourceIP;
+      }
       rule.inboundTag = value.inboundTag;
       rule.protocol = value.protocol;
       rule.attrs = Object.fromEntries(value.attrs);

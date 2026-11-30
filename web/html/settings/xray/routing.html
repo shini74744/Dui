@@ -50,7 +50,7 @@
                     <p v-if="rule.inboundTag">Inbound Tag: [[ rule.inboundTag ]]</p>
                     <p v-if="rule.user">User email: [[ rule.user ]]</p>
                 </template>
-                [[ [rule.inboundTag,rule.user].join('\n') ]]
+                [[ [rule.inboundLabel,rule.user].join('\n') ]]
             </a-popover>
         </template>
         <template slot="outbound" slot-scope="text, rule, index">
@@ -61,6 +61,7 @@
                 [[ rule.outboundTag ]]
             </a-popover>
             <div v-if="rule.duiIpFamily"><a-tag><span v-if="rule.duiIpFamily === 'ipv4'">{{ i18n "pages.xray.rules.onlyIPv4" }}</span><span v-else>{{ i18n "pages.xray.rules.onlyIPv6" }}</span></a-tag></div>
+            <div v-if="rule.duiSourceIP" style="overflow-wrap:anywhere">[[ rule.duiSourceIP ]]</div>
             <div v-if="rule.fallbackTag" style="font-size:12px;opacity:.75;overflow-wrap:anywhere">Fallback: [[ rule.fallbackTag ]]</div>
         </template>
         <template slot="balancer" slot-scope="text, rule, index">

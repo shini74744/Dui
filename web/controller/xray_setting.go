@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 
@@ -30,6 +31,8 @@ func (a *XraySettingController) initRouter(g *gin.RouterGroup) {
 
 	g.POST("/", a.getXraySetting)
 	g.GET("/routingUsers", a.getRoutingUsers)
+	g.POST("/routingUsers", a.getInboundRoutingUsers)
+	g.GET("/routingIPSources", a.getRoutingIPSources)
 	g.POST("/update", a.updateSetting)
 	g.GET("/getXrayResult", a.getXrayResult)
 	g.GET("/probeHistory", a.getProbeHistory)
@@ -67,6 +70,25 @@ func (a *XraySettingController) initRouter(g *gin.RouterGroup) {
 func (a *XraySettingController) getRoutingUsers(c *gin.Context) {
 	users, err := a.InboundService.GetRoutingUsers()
 	jsonObj(c, users, err)
+}
+
+func (a *XraySettingController) getInboundRoutingUsers(c *gin.Context) {
+	var tags []string
+	if err := json.Unmarshal([]byte(c.PostForm("inboundTags")), &tags); err != nil {
+		jsonObj(c, nil, err)
+		return
+	}
+	if len(tags) == 0 {
+		jsonObj(c, []string{}, nil)
+		return
+	}
+	users, err := a.InboundService.GetRoutingUsers(tags...)
+	jsonObj(c, users, err)
+}
+
+func (a *XraySettingController) getRoutingIPSources(c *gin.Context) {
+	sources, err := service.RoutingIPSources()
+	jsonObj(c, sources, err)
 }
 
 func (a *XraySettingController) getXraySetting(c *gin.Context) {

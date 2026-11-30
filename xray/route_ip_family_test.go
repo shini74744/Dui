@@ -73,3 +73,56 @@ func TestRouteIPFamiliesRejectUnsafeCombinations(t *testing.T) {
 		}
 	}
 }
+
+func TestRouteSourceAddressIsolation(t *testing.T) {
+	base := []byte(`[{"tag":"direct","protocol":"freedom","settings":{}}]`)
+	type rule map[string]string
+	run := func(rules []rule) (*Config, error) {
+		t.Helper()
+		rt, err := json.Marshal(map[string]any{"rules": rules})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := &Config{RouterConfig: rt, OutboundConfigs: base}
+		return c, ApplyRouteIPFamilies(c)
+	}
+	var rules []rule
+	for _, pair := range [][2]string{{"ipv4", "192.0.2.1"}, {"ipv4", "192.0.2.2"}, {"ipv6", "2001:db8::1"}, {"ipv6", "2001:0db8:0:0::1"}, {"ipv6", "2001:db8::2"}} {
+		rules = append(rules, rule{"outboundTag": "direct", "duiIpFamily": pair[0], "duiSourceIP": pair[1]})
+	}
+	rules = append(rules, rule{"outboundTag": "direct", "duiIpFamily": "ipv4"})
+	c, err := run(rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []struct{ Tag, SendThrough, TargetStrategy string }
+	var rt struct{ Rules []rule }
+	if err = json.Unmarshal(c.OutboundConfigs, &out); err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal(c.RouterConfig, &rt); err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 6 || rt.Rules[2]["outboundTag"] != rt.Rules[3]["outboundTag"] {
+		t.Fatalf("derived outbounds: %+v", out)
+	}
+	binds := map[string]string{}
+	for _, o := range out {
+		binds[o.Tag] = o.SendThrough
+	}
+	for i, want := range []string{"192.0.2.1", "192.0.2.2", "2001:db8::1", "2001:db8::1", "2001:db8::2", ""} {
+		r := rt.Rules[i]
+		if binds[r["outboundTag"]] != want || r["duiSourceIP"] != "" {
+			t.Fatal(i, r, binds)
+		}
+	}
+	for _, pair := range [][2]string{{"ipv4", "2001:db8::1"}, {"ipv6", "0.0.0.0"}, {"ipv6", "fe80::1"}, {"ipv6", "::ffff:192.0.2.1"}, {"ipv6", "::1"}, {"ipv4", "127.0.0.1"}, {"ipv6", "invalid"}, {"ipv6", "::"}, {"", "192.0.2.1"}} {
+		if _, err := run([]rule{{"outboundTag": "direct", "duiIpFamily": pair[0], "duiSourceIP": pair[1]}}); err == nil {
+			t.Fatal("unexpectedly accepted", pair)
+		}
+	}
+	base = []byte(`[{"tag":"direct","protocol":"freedom","sendThrough":"192.0.2.44"}]`)
+	if _, err := run(rules[:1]); err == nil {
+		t.Fatal("overrode bound base")
+	}
+}

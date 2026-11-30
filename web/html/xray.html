@@ -542,6 +542,24 @@
     };
   }
 
+  function duiInboundLabels(tags) {
+    const labels = Object.create(null), ports = new Map();
+    for (const tag of new Set(tags)) {
+      labels[tag] = tag;
+      const match = /^inbound-(?:(\[?[a-f\d.:]+(?:%[\w.-]+)?\]?):)?(\d+)$/i.exec(tag);
+      if (!match || (match[1] && !/[.:]/.test(match[1]))) continue;
+      const port = match[2];
+      if (!ports.has(port)) ports.set(port, []);
+      ports.get(port).push({tag, address: match[1]});
+    }
+    for (const [port, entries] of ports) {
+      for (const {tag, address} of entries) {
+        labels[tag] = 'inbound-' + port + (entries.length > 1 && address ? ' · ' + address : '');
+      }
+    }
+    return labels;
+  }
+
   // Only recognize the explicit IP-family guard immediately before its matching
   // inbound default. Other deny rules and their priority belong to the user.
   function duiUserRuleInsertIndex(rules, outbounds, rule) {
@@ -1965,6 +1983,14 @@
           this.templateSettings = newTemplateSettings;
         },
       },
+      routingInboundTags() {
+        const cfg = this.templateSettings || {};
+        return Array.from(new Set([
+          ...(cfg.inbounds || []).map(i => i.tag), ...(this.inboundTags || []),
+          ...(this.enableDNS ? [this.dnsTag] : []), ...(cfg.reverse?.bridges || []).map(b => b.tag),
+        ].filter(Boolean)));
+      },
+      routingInboundLabels() { return duiInboundLabels(this.routingInboundTags) },
       routingRuleData: {
         get: function () {
           data = [];
@@ -1982,7 +2008,10 @@
               if (r.ip) r.ip = r.ip.join(',')
               if (r.source) r.source = r.source.join(',');
               if (r.user) r.user = r.user.join(',')
-              if (r.inboundTag) r.inboundTag = r.inboundTag.join(',')
+              if (r.inboundTag) {
+                r.inboundLabel = r.inboundTag.map(t => this.routingInboundLabels[t] || t).join(', ');
+                r.inboundTag = r.inboundTag.join(',');
+              }
               if (r.protocol) r.protocol = r.protocol.join(',')
               if (r.attrs) r.attrs = JSON.stringify(r.attrs, null, 2)
             });

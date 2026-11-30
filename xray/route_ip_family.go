@@ -15,7 +15,7 @@ import (
 // The saved template retains the real outbound tag. Only the config passed to
 // Xray contains the derived Freedom outbounds. Rules keep their original order.
 func ApplyRouteIPFamilies(cfg *Config) error {
-	if !bytes.Contains(cfg.RouterConfig, []byte("duiIpFamily")) {
+	if !bytes.Contains(cfg.RouterConfig, []byte("duiIpFamily")) && !bytes.Contains(cfg.RouterConfig, []byte("duiSourceIP")) {
 		return nil
 	}
 	var routing map[string]json.RawMessage
@@ -57,6 +57,9 @@ func ApplyRouteIPFamilies(cfg *Config) error {
 	for i, rule := range rules {
 		raw, ok := rule["duiIpFamily"]
 		if !ok {
+			if _, specified := rule["duiSourceIP"]; specified {
+				return fmt.Errorf("第 %d 条规则需要先选择出站 IP 版本", i+1)
+			}
 			continue
 		}
 		family := routeText(raw)
@@ -68,12 +71,20 @@ func ApplyRouteIPFamilies(cfg *Config) error {
 			return fmt.Errorf("第 %d 条规则的固定 IP 版本需要单一直连出口", i+1)
 		}
 		base := original[tag]
-		key := FamilyOutboundTag(tag, family)
+		source := ""
+		if field, specified := rule["duiSourceIP"]; specified {
+			addr, err := netip.ParseAddr(routeText(field))
+			if err != nil || (addr.Is4() != (family == "ipv4")) || addr.Is4In6() || addr.Zone() != "" || !addr.IsGlobalUnicast() {
+				return fmt.Errorf("第 %d 条规则的出站地址必须是所选 IP 版本的单播地址", i+1)
+			}
+			source = addr.String()
+		}
+		key := FamilyOutboundTag(tag, family, source)
 		if _, exists := original[key]; exists {
 			return fmt.Errorf("第 %d 条规则的派生出口标签与已有标签冲突", i+1)
 		}
 		if !used[key] {
-			out, err := familyOutbound(base, key, family)
+			out, err := familyOutbound(base, key, family, source)
 			if err != nil {
 				return fmt.Errorf("第 %d 条规则: %w", i+1, err)
 			}
@@ -84,6 +95,7 @@ func ApplyRouteIPFamilies(cfg *Config) error {
 			}
 		}
 		delete(rule, "duiIpFamily")
+		delete(rule, "duiSourceIP")
 		rule["outboundTag"], _ = json.Marshal(key)
 	}
 	var err error
@@ -116,8 +128,12 @@ func ApplyRouteIPFamilies(cfg *Config) error {
 	return nil
 }
 
-func FamilyOutboundTag(tag, family string) string {
-	return routefamily.Prefix + family + "_" + base64.RawURLEncoding.EncodeToString([]byte(tag))
+func FamilyOutboundTag(tag, family, source string) string {
+	key := routefamily.Prefix + family + "_" + base64.RawURLEncoding.EncodeToString([]byte(tag))
+	if ip, err := netip.ParseAddr(source); err == nil {
+		key += "." + base64.RawURLEncoding.EncodeToString(ip.AsSlice())
+	}
+	return key
 }
 
 func routeText(raw json.RawMessage) string {
@@ -126,7 +142,7 @@ func routeText(raw json.RawMessage) string {
 	return v
 }
 
-func familyOutbound(base map[string]json.RawMessage, tag, family string) (map[string]json.RawMessage, error) {
+func familyOutbound(base map[string]json.RawMessage, tag, family, source string) (map[string]json.RawMessage, error) {
 	var stream struct{ Sockopt struct{ DialerProxy string } }
 	var proxy struct{ Tag string }
 	for key, value := range map[string]any{"streamSettings": &stream, "proxySettings": &proxy} {
@@ -141,7 +157,7 @@ func familyOutbound(base map[string]json.RawMessage, tag, family string) (map[st
 	}
 	if bind := routeText(base["sendThrough"]); bind != "" {
 		addr, err := netip.ParseAddr(bind)
-		if err != nil || addr.Unmap().Is4() != (family == "ipv4") {
+		if err != nil || addr.Unmap().Is4() != (family == "ipv4") || (source != "" && !addr.IsUnspecified() && addr.String() != source) {
 			return nil, fmt.Errorf("出口的发送地址与所选 IP 版本不匹配")
 		}
 	}
@@ -169,6 +185,9 @@ func familyOutbound(base map[string]json.RawMessage, tag, family string) (map[st
 	delete(settings, "targetStrategy")
 	delete(settings, "domainStrategy")
 	out := maps.Clone(base)
+	if source != "" {
+		out["sendThrough"], _ = json.Marshal(source)
+	}
 	out["targetStrategy"], _ = json.Marshal(strategy)
 	out["tag"], _ = json.Marshal(tag)
 	data, err := json.Marshal(settings)

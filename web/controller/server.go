@@ -225,6 +225,9 @@ func (a *ServerController) getXrayLogs(c *gin.Context) {
 	raw, err := a.settingService.GetXrayConfigTemplate()
 	var cfg struct {
 		Outbounds []struct{ Protocol, Tag string }
+		Routing   struct {
+			Rules []struct{ OutboundTag, DuiIpFamily, DuiSourceIP string }
+		}
 	}
 	if err == nil && json.Unmarshal([]byte(raw), &cfg) == nil {
 		for _, o := range cfg.Outbounds {
@@ -233,9 +236,14 @@ func (a *ServerController) getXrayLogs(c *gin.Context) {
 			}
 			switch o.Protocol {
 			case "freedom":
-				freedoms = append(freedoms, o.Tag, xray.FamilyOutboundTag(o.Tag, "ipv4"), xray.FamilyOutboundTag(o.Tag, "ipv6"))
+				freedoms = append(freedoms, o.Tag, xray.FamilyOutboundTag(o.Tag, "ipv4", ""), xray.FamilyOutboundTag(o.Tag, "ipv6", ""))
 			case "blackhole":
 				blackholes = append(blackholes, o.Tag)
+			}
+		}
+		for _, rule := range cfg.Routing.Rules {
+			if (rule.DuiIpFamily == "ipv4" || rule.DuiIpFamily == "ipv6") && rule.DuiSourceIP != "" {
+				freedoms = append(freedoms, xray.FamilyOutboundTag(rule.OutboundTag, rule.DuiIpFamily, rule.DuiSourceIP))
 			}
 		}
 	}

@@ -1560,12 +1560,17 @@ func (s *InboundService) disableInvalidClients(tx *gorm.DB) (bool, int64, error)
 }
 
 // GetRoutingUsers lists only the identities used for routing.
-func (s *InboundService) GetRoutingUsers() ([]string, error) {
+func (s *InboundService) GetRoutingUsers(tags ...string) ([]string, error) {
 	users := []string{}
-	err := database.GetDB().Raw(`SELECT DISTINCT json_extract(c.value, '$.email') AS email
+	query := `SELECT DISTINCT json_extract(c.value, '$.email') AS email
         FROM inbounds i, json_each(CASE WHEN json_valid(i.settings) THEN i.settings ELSE '{}' END, '$.clients') c
-        WHERE c.type='object' AND json_extract(c.value, '$.email') <> ''
-        ORDER BY email COLLATE NOCASE, email`).Scan(&users).Error
+        WHERE c.type='object' AND json_extract(c.value, '$.email') <> ''`
+	var args []any
+	if len(tags) > 0 {
+		query += " AND i.tag IN ?"
+		args = append(args, tags)
+	}
+	err := database.GetDB().Raw(query+" ORDER BY email COLLATE NOCASE, email", args...).Scan(&users).Error
 	return users, err
 }
 
