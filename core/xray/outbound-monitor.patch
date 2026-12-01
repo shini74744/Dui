@@ -1,0 +1,148 @@
+--- a/app/observatory/burst/config.proto
++++ b/app/observatory/burst/config.proto
+@@ -15,6 +15,8 @@
+   // Standalone routing tags are exact names, not balancer prefixes.
+   bool exact_selector = 4;
+   repeated string exact_tags = 5;
++  // Record probe history without supplying health decisions to the router.
++  bool monitor_only = 6;
+ }
+ 
+ message HealthPingConfig {
+--- a/app/observatory/burst/config.pb.go
++++ b/app/observatory/burst/config.pb.go
+@@ -29,6 +29,8 @@
+ 	// Standalone routing tags are exact names, not balancer prefixes.
+ 	ExactSelector bool     `protobuf:"varint,4,opt,name=exact_selector,json=exactSelector,proto3" json:"exact_selector,omitempty"`
+ 	ExactTags     []string `protobuf:"bytes,5,rep,name=exact_tags,json=exactTags,proto3" json:"exact_tags,omitempty"`
++	// Record probe history without supplying health decisions to the router.
++	MonitorOnly   bool `protobuf:"varint,6,opt,name=monitor_only,json=monitorOnly,proto3" json:"monitor_only,omitempty"`
+ 	unknownFields protoimpl.UnknownFields
+ 	sizeCache     protoimpl.SizeCache
+ }
+@@ -91,6 +93,13 @@
+ 	return nil
+ }
+ 
++func (x *Config) GetMonitorOnly() bool {
++	if x != nil {
++		return x.MonitorOnly
++	}
++	return false
++}
++
+ type HealthPingConfig struct {
+ 	state protoimpl.MessageState `protogen:"open.v1"`
+ 	// destination url, need 204 for success return
+@@ -186,14 +195,15 @@
+ 
+ const file_app_observatory_burst_config_proto_rawDesc = "" +
+ 	"\n" +
+-	"\"app/observatory/burst/config.proto\x12\x1fxray.core.app.observatory.burst\"\xcd\x01\n" +
++	"\"app/observatory/burst/config.proto\x12\x1fxray.core.app.observatory.burst\"\xf0\x01\n" +
+ 	"\x06Config\x12)\n" +
+ 	"\x10subject_selector\x18\x02 \x03(\tR\x0fsubjectSelector\x12R\n" +
+ 	"\vping_config\x18\x03 \x01(\v21.xray.core.app.observatory.burst.HealthPingConfigR\n" +
+ 	"pingConfig\x12%\n" +
+ 	"\x0eexact_selector\x18\x04 \x01(\bR\rexactSelector\x12\x1d\n" +
+ 	"\n" +
+-	"exact_tags\x18\x05 \x03(\tR\texactTags\"\xd4\x01\n" +
++	"exact_tags\x18\x05 \x03(\tR\texactTags\x12!\n" +
++	"\fmonitor_only\x18\x06 \x01(\bR\vmonitorOnly\"\xd4\x01\n" +
+ 	"\x10HealthPingConfig\x12 \n" +
+ 	"\vdestination\x18\x01 \x01(\tR\vdestination\x12\"\n" +
+ 	"\fconnectivity\x18\x02 \x01(\tR\fconnectivity\x12\x1a\n" +
+--- a/app/observatory/burst/burstobserver.go
++++ b/app/observatory/burst/burstobserver.go
+@@ -6,9 +6,11 @@
+ 
+ 	"github.com/xtls/xray-core/app/observatory"
+ 	"github.com/xtls/xray-core/common"
++	"github.com/xtls/xray-core/common/duiprobehistory"
+ 	"github.com/xtls/xray-core/common/errors"
+ 	"github.com/xtls/xray-core/common/signal/done"
+ 	"github.com/xtls/xray-core/core"
++	"github.com/xtls/xray-core/features"
+ 	"github.com/xtls/xray-core/features/extension"
+ 	"github.com/xtls/xray-core/features/outbound"
+ 	"github.com/xtls/xray-core/features/routing"
+@@ -129,8 +131,22 @@
+ 	}, nil
+ }
+ 
++// Expose only the feature lifecycle. Dependency injection must never supply
++// a history-only worker to a router requesting an observatory.
++type historyMonitor struct{ features.Feature }
++
++func (*historyMonitor) Type() interface{} { return (*historyMonitor)(nil) }
++
+ func init() {
+ 	common.Must(common.RegisterConfig((*Config)(nil), func(ctx context.Context, config interface{}) (interface{}, error) {
+-		return New(ctx, config.(*Config))
++		c := config.(*Config)
++		if !c.MonitorOnly {
++			return New(ctx, c)
++		}
++		observer, err := New(duiprobehistory.WithStrategy(ctx, "autoOutbound"), c)
++		if err != nil {
++			return nil, err
++		}
++		return &historyMonitor{observer}, nil
+ 	}))
+ }
+--- a/infra/conf/xray.go
++++ b/infra/conf/xray.go
+@@ -3,11 +3,14 @@
+ import (
+ 	"context"
+ 	"encoding/json"
++	"math"
+ 	"os"
+ 	"path/filepath"
+ 	"strings"
++	"time"
+ 
+ 	"github.com/xtls/xray-core/app/dispatcher"
++	"github.com/xtls/xray-core/app/observatory/burst"
+ 	"github.com/xtls/xray-core/app/proxyman"
+ 	"github.com/xtls/xray-core/app/stats"
+ 	"github.com/xtls/xray-core/common/errors"
+@@ -396,6 +399,7 @@
+ 	Stats               *StatsConfig              `json:"stats"`
+ 	Reverse             *ReverseConfig            `json:"reverse"`
+ 	FakeDNS             *FakeDNSConfig            `json:"fakeDns"`
++	OutboundMonitor     *BurstObservatoryConfig   `json:"duiOutboundMonitor"`
+ 	StrategyObservatory StrategyObservatoryConfig `json:"strategyObservatory"`
+ 	Observatory         *ObservatoryConfig        `json:"observatory"`
+ 	BurstObservatory    *BurstObservatoryConfig   `json:"burstObservatory"`
+@@ -467,6 +471,9 @@
+ 		c.FakeDNS = o.FakeDNS
+ 	}
+ 
++	if o.OutboundMonitor != nil {
++		c.OutboundMonitor = o.OutboundMonitor
++	}
+ 	if o.StrategyObservatory != nil {
+ 		c.StrategyObservatory = o.StrategyObservatory
+ 	}
+@@ -619,6 +626,20 @@
+ 		config.App = append([]*serial.TypedMessage{serial.ToTypedMessage(r)}, config.App...)
+ 	}
+ 
++	if monitor := c.OutboundMonitor; monitor != nil && len(monitor.SubjectSelector) > 0 {
++		msg, err := monitor.Build()
++		if err != nil {
++			return nil, errors.New("invalid outbound monitor").Base(err)
++		}
++		b := msg.(*burst.Config)
++		ping := b.PingConfig
++		if ping.SamplingCount < 1 || ping.SamplingCount > 1000 || ping.Interval < int64(10*time.Second) || ping.Timeout <= 0 || ping.Interval > math.MaxInt64/int64(ping.SamplingCount)/2 {
++			return nil, errors.New("invalid outbound monitor interval, timeout or sample count")
++		}
++		b.ExactSelector = true
++		b.MonitorOnly = true
++		config.App = append(config.App, serial.ToTypedMessage(b))
++	}
+ 	if len(c.StrategyObservatory) > 0 {
+ 		r, err := c.StrategyObservatory.Build(c.Observatory, c.BurstObservatory, c.probeStrategySelectors())
+ 		if err != nil {

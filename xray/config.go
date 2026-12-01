@@ -20,6 +20,7 @@ type Config struct {
 	FakeDNS             json_util.RawMessage `json:"fakedns"`
 	Observatory         json_util.RawMessage `json:"observatory"`
 	BurstObservatory    json_util.RawMessage `json:"burstObservatory"`
+	OutboundMonitor     json_util.RawMessage `json:"duiOutboundMonitor,omitempty"`
 	StrategyObservatory json_util.RawMessage `json:"strategyObservatory,omitempty"`
 	Metrics             json_util.RawMessage `json:"metrics"`
 }
@@ -61,6 +62,9 @@ func (c *Config) Equals(other *Config) bool {
 		return false
 	}
 	if !bytes.Equal(c.FakeDNS, other.FakeDNS) {
+		return false
+	}
+	if !bytes.Equal(c.OutboundMonitor, other.OutboundMonitor) {
 		return false
 	}
 	if !bytes.Equal(c.StrategyObservatory, other.StrategyObservatory) {

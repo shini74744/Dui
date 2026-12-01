@@ -103,6 +103,8 @@ func (s *XrayService) buildXrayConfig(maintainTraffic bool) (*xray.Config, error
 		return nil, err
 	}
 
+	configureOutboundMonitor(xrayConfig, templateConfig)
+
 	inbounds, err := s.inboundService.GetAllInbounds()
 	if err != nil {
 		return nil, err

@@ -29,20 +29,21 @@
     <p class="dui-probe-help" v-if="(!value.strategyObservatory || !value.strategyObservatory[active]) && (active==='outbound' || targets.length)">[[ active === 'outbound' ? text.outboundHelp : text.legacy ]]</p>
     <section v-if="active==='outbound'" class="dui-probe-enable">
         <div class="dui-probe-enable-row">
-            <label for="probe-enabled-outbound">[[ text.enableProbe ]]</label>
-            <button id="probe-enabled-outbound" type="button" class="ant-switch" :aria-label="text.enableProbe"
+            <label for="probe-enabled-outbound">[[ text.routeHealthSwitch ]]</label>
+            <button id="probe-enabled-outbound" type="button" class="ant-switch" :aria-label="text.routeHealthSwitch"
                 role="switch" :aria-checked="String(outboundEnabled)"
                 :class="{'ant-switch-checked':outboundEnabled,'ant-switch-disabled':!!errors.outbound || rawDirty.outbound || (outboundEnabled && fallbackRequired)}"
                 :disabled="!!errors.outbound || rawDirty.outbound || (outboundEnabled && fallbackRequired)"
                 @click="setOutboundEnabled(!outboundEnabled)"><span class="ant-switch-inner"></span></button>
             <a-tag :color="outboundPending ? 'orange' : (outboundEnabled ? 'green' : undefined)">[[ outboundPending ? text.pendingSave : (outboundEnabled ? text.enabledProbe : text.disabledProbe) ]]</a-tag>
         </div>
+        <p class="dui-probe-help">[[ text.autoHelp ]]</p>
         <p class="dui-probe-help">[[ text.toggleHelp ]]</p>
         <p v-if="fallbackRequired" class="dui-probe-help">[[ text.fallbackRequired ]]</p>
         <a-alert v-if="!outboundEnabled" type="info" show-icon :message="text.disabledHelp"></a-alert>
         <p v-else-if="!targets.length" class="dui-probe-help">[[ text.outboundUnused ]]</p>
     </section>
-    <div><strong>[[ text.targets ]]</strong></div>
+    <div><strong>[[ active==='outbound' ? text.routeProbeTargets : text.targets ]]</strong></div>
     <div class="dui-probe-targets">
         <a-tag v-for="tag in targets" :key="tag">[[ tag ]]</a-tag>
         <span v-if="!targets.length" class="dui-probe-help">[[ active === 'outbound' ? text.outboundUnused : text.unused ]]</span>
@@ -157,7 +158,7 @@ Vue.component('dui-strategy-probes', {
             return ['strategyObservatory','duiDisabledProbes'].some(key =>
                 JSON.stringify(this.value[key]?.outbound) !== JSON.stringify(this.savedValue[key]?.outbound));
         },
-        historyEmpty() {return this.active==='outbound' && !this.outboundEnabled ? this.text.disabledHelp : this.text.waitingProbe},
+        historyEmpty() {return this.text.waitingProbe},
         historyColumns() {return [
             {title:this.text.probeTime,dataIndex:'time',width:175,scopedSlots:{customRender:'time'}},
             {title:this.text.targets,dataIndex:'outbound',width:165,scopedSlots:{customRender:'outbound'}},

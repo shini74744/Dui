@@ -20,6 +20,8 @@ func hasStrategyObservatory(cfg *Config) (bool, error) {
 	}
 	return len(settings) > 0, nil
 }
+func SupportsOutboundMonitor(version string) bool { return supportsDUIVersion("Xray "+version, 15) }
+
 func supportsStrategyObservatoryVersion(output string) bool { return supportsDUIVersion(output, 5) }
 func supportsDUIVersion(output string, minimum int) bool {
 	fields := strings.Fields(output)

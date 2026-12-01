@@ -498,6 +498,24 @@ const DuiProbeI18n = (() => {
 };
     keys.push(...controlKeys);
     for (const [lang,values] of Object.entries(controlRows)) controlKeys.forEach((key,i)=>maps[lang][key]=values[i]);
+    const monitorKeys = ['autoOutbound','autoHelp','autoUpgrade','routeHealthSwitch','routeProbeTargets'];
+    const monitorRows = {
+        "zh-CN": ["列表自动探测", "核心 vx-26.15 起，保存出口后会自动探测。此开关控制单独路由的故障切换。", "升级到 DUI 核心 vx-26.15 或更新版本后，此出口可自动探测。", "按探测结果切换路由", "单独路由的探测出口"],
+        "zh-TW": ["清單自動探測", "核心 vx-26.15 起，儲存出口後會自動探測。此開關控制單獨路由的故障切換。", "升級至 DUI 核心 vx-26.15 或更新版本即可自動探測此出口。", "依探測結果切換路由", "單獨路由的探測出口"],
+        "en-US": ["Automatic outbound probe", "Saved outbounds are probed automatically with core vx-26.15+. This switch controls standalone route failover.", "Upgrade to DUI core vx-26.15 or later for automatic outbound probes.", "Use probe results for route failover", "Standalone route probe targets"],
+        "ja-JP": ["出口の自動監視", "コア vx-26.15 以降では保存した出口を自動監視します。このスイッチは個別ルートのフェイルオーバーを制御します。", "出口の自動監視には DUI コア vx-26.15 以降が必要です。", "監視結果でルートを切り替える", "個別ルートの監視対象"],
+        "ru-RU": ["Автопроверка выхода", "Ядро vx-26.15+ автоматически проверяет сохранённые выходы. Переключатель управляет резервированием отдельных маршрутов.", "Для автопроверки выхода требуется ядро DUI vx-26.15 или новее.", "Переключать маршруты по проверкам", "Проверяемые выходы отдельных маршрутов"],
+        "vi-VN": ["Tự động kiểm tra đầu ra", "Lõi vx-26.15+ tự động kiểm tra đầu ra đã lưu. Công tắc điều khiển chuyển tuyến dự phòng cho từng tuyến.", "Cần lõi DUI vx-26.15 trở lên để tự động kiểm tra đầu ra.", "Chuyển tuyến theo kết quả kiểm tra", "Đầu ra được kiểm tra cho tuyến riêng"],
+        "es-ES": ["Sonda automática de salida", "El núcleo vx-26.15+ comprueba las salidas guardadas. Este interruptor controla la conmutación de rutas individuales.", "Actualice al núcleo DUI vx-26.15 o posterior para comprobar las salidas automáticamente.", "Conmutar rutas según las sondas", "Salidas comprobadas de rutas individuales"],
+        "id-ID": ["Pemeriksaan keluar otomatis", "Inti vx-26.15+ memeriksa outbound yang tersimpan secara otomatis. Sakelar ini mengatur failover rute tunggal.", "Pemeriksaan otomatis memerlukan inti DUI vx-26.15 atau lebih baru.", "Alihkan rute berdasarkan pemeriksaan", "Target pemeriksaan rute tunggal"],
+        "uk-UA": ["Автоперевірка виходу", "Ядро vx-26.15+ автоматично перевіряє збережені виходи. Перемикач керує резервуванням окремих маршрутів.", "Для автоперевірки потрібне ядро DUI vx-26.15 або новіше.", "Перемикати маршрути за перевірками", "Виходи для перевірки окремих маршрутів"],
+        "tr-TR": ["Otomatik çıkış denetimi", "vx-26.15+ çekirdeği kayıtlı çıkışları otomatik denetler. Bu anahtar tekil rotaların yedeğe geçişini denetler.", "Otomatik çıkış denetimi için DUI çekirdeğini vx-26.15 veya üstüne yükseltin.", "Denetim sonucuna göre rota değiştir", "Tekil rota denetim hedefleri"],
+        "pt-BR": ["Sonda automática de saída", "O núcleo vx-26.15+ verifica automaticamente as saídas salvas. Esta opção controla a comutação de rotas individuais.", "Atualize para o núcleo DUI vx-26.15 ou superior para verificar as saídas automaticamente.", "Alternar rotas conforme as sondas", "Saídas verificadas de rotas individuais"],
+        "ar-EG": ["فحص المخارج التلقائي", "تفحص النواة vx-26.15 أو أحدث المخارج المحفوظة تلقائياً. يتحكم هذا المفتاح في التبديل الاحتياطي للمسارات الفردية.", "يتطلب الفحص التلقائي للمخارج نواة DUI بالإصدار vx-26.15 أو أحدث.", "تبديل المسارات بحسب نتائج الفحص", "مخارج فحص المسارات الفردية"],
+        "fa-IR": ["پایش خودکار خروجی", "هسته vx-26.15 و جدیدتر خروجی‌های ذخیره‌شده را خودکار می‌سنجد. این کلید جابه‌جایی مسیر تکی به مسیر پشتیبان را کنترل می‌کند.", "برای پایش خودکار خروجی، هسته DUI نسخه vx-26.15 یا جدیدتر لازم است.", "جابه‌جایی مسیر بر پایهٔ نتیجهٔ پایش", "خروجی‌های پایش مسیرهای تکی"],
+    };
+    keys.push(...monitorKeys);
+    for (const [lang, values] of Object.entries(monitorRows)) monitorKeys.forEach((key,i) => maps[lang][key] = values[i]);
     return { keys, maps, get: lang => maps[lang] || maps['en-US'] };
 })();
 if (typeof module !== 'undefined') module.exports = DuiProbeI18n;

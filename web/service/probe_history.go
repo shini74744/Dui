@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"strings"
 	"sync"
 	"time"
 
@@ -33,7 +32,7 @@ var probeCollector = struct {
 }{state: "waiting"}
 
 func probeStrategyValid(s string) bool {
-	return s == "leastPing" || s == "leastLoad" || s == "random" || s == "roundRobin" || s == "outbound"
+	return s == "leastPing" || s == "leastLoad" || s == "random" || s == "roundRobin" || s == "outbound" || s == "autoOutbound"
 }
 func storeProbeBatch(db *gorm.DB, b xray.ProbeBatch, now time.Time, prune bool) error {
 	if b.Session == "" || len(b.Session) > 64 || len(b.Events) > 500 {
@@ -124,17 +123,18 @@ func ProbeHistoryAPIPort() int {
 }
 
 type ProbeHistoryPage struct {
-	ActiveStrategies []string             `json:"activeStrategies"`
-	RuntimeRunning   bool                 `json:"runtimeRunning"`
-	Rows             []model.ProbeHistory `json:"rows"`
-	Total            int64                `json:"total"`
-	Page             int                  `json:"page"`
-	Tags             []string             `json:"tags"`
-	State            string               `json:"state"`
-	LastSuccess      int64                `json:"lastSuccess"`
-	Gap              bool                 `json:"gap"`
-	RetentionDays    int                  `json:"retentionDays"`
-	Limit            int                  `json:"limit"`
+	ActiveStrategies      []string             `json:"activeStrategies"`
+	AutoProbeNeedsUpgrade bool                 `json:"autoProbeNeedsUpgrade,omitempty"`
+	RuntimeRunning        bool                 `json:"runtimeRunning"`
+	Rows                  []model.ProbeHistory `json:"rows"`
+	Total                 int64                `json:"total"`
+	Page                  int                  `json:"page"`
+	Tags                  []string             `json:"tags"`
+	State                 string               `json:"state"`
+	LastSuccess           int64                `json:"lastSuccess"`
+	Gap                   bool                 `json:"gap"`
+	RetentionDays         int                  `json:"retentionDays"`
+	Limit                 int                  `json:"limit"`
 }
 
 func QueryProbeHistory(strategy, tag string, page int) (ProbeHistoryPage, error) {
@@ -144,6 +144,14 @@ func QueryProbeHistory(strategy, tag string, page int) (ProbeHistoryPage, error)
 		if p != nil && p.IsRunning() {
 			result.RuntimeRunning = true
 			result.ActiveStrategies = activeProbeStrategies(p.GetConfig(), tag)
+			var monitor probeSubjects
+			if json.Unmarshal(p.GetConfig().OutboundMonitor, &monitor) == nil && len(monitor.Subjects) > 0 && (tag == "" || matchesProbeTag(monitor.Subjects, tag, true)) {
+				if xray.SupportsOutboundMonitor(p.GetVersion()) {
+					result.ActiveStrategies = append(result.ActiveStrategies, "autoOutbound")
+				} else {
+					result.AutoProbeNeedsUpgrade = true
+				}
+			}
 		}
 		lock.Unlock()
 	}
@@ -156,11 +164,13 @@ func queryProbeHistory(db *gorm.DB, strategy, tag string, page int) (ProbeHistor
 	}
 	sources := []string{strategy}
 	// Legacy observers shared their measurements; label these rows rather than inventing strategy-specific probes.
-	if strategy != "outbound" {
+	if strategy == "outbound" {
+		sources = append(sources, "autoOutbound")
+	} else if strategy != "autoOutbound" {
 		sources = append(sources, "legacyPing", "legacyBurst")
 	}
 	if strategy == "all" {
-		sources = []string{"outbound", "leastPing", "leastLoad", "random", "roundRobin", "legacyPing", "legacyBurst"}
+		sources = []string{"autoOutbound", "outbound", "leastPing", "leastLoad", "random", "roundRobin", "legacyPing", "legacyBurst"}
 	}
 	base := db.Model(&model.ProbeHistory{}).Where("strategy IN ? AND time >= ?", sources, time.Now().Add(-ProbeHistoryDays*24*time.Hour).UnixMilli())
 	if strategy == "all" {
@@ -192,27 +202,9 @@ func activeProbeStrategies(config *xray.Config, tag string) []string {
 	if config == nil {
 		return result
 	}
-	var scopes map[string]json.RawMessage
-	_ = json.Unmarshal(config.StrategyObservatory, &scopes)
-	for _, name := range []string{"outbound", "leastPing", "leastLoad", "random", "roundRobin", "legacyPing", "legacyBurst"} {
-		raw := []byte(scopes[name])
-		if name == "legacyPing" {
-			raw = config.Observatory
-		}
-		if name == "legacyBurst" {
-			raw = config.BurstObservatory
-		}
-		var probe struct {
-			SubjectSelector []string `json:"subjectSelector"`
-		}
-		if json.Unmarshal(raw, &probe) != nil {
-			continue
-		}
-		for _, prefix := range probe.SubjectSelector {
-			if tag == "" || (name == "outbound" && tag == prefix) || (name != "outbound" && strings.HasPrefix(tag, prefix)) {
-				result = append(result, name)
-				break
-			}
+	for _, scope := range routingProbeScopes(config) {
+		if scope.matches(tag) || (tag == "" && len(scope.subjects) > 0) {
+			result = append(result, scope.name)
 		}
 	}
 	return result

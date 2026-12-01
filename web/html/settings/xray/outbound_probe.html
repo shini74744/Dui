@@ -33,7 +33,7 @@
     <div class="dui-probe-summary" v-if="loaded && !error">
         <span>[[ text.activeProbes ]]</span>
         <a-tag v-for="name in history.activeStrategies || []" :key="name" color="green">[[ strategyLabel(name) ]]</a-tag>
-        <span v-if="!(history.activeStrategies || []).length">[[ text.noActiveProbe ]]</span>
+        <span v-if="!(history.activeStrategies || []).length">[[ inactiveText ]]</span>
     </div>
     <a-alert v-if="error || (loaded && history.state!=='ok')" type="warning" show-icon
         :message="history.state==='unsupported' ? text.unsupportedHistory : text.unavailableHistory"></a-alert>
@@ -80,7 +80,8 @@ Vue.component('dui-outbound-probe', {
     lang:LanguageManager.getLanguage(),history:{rows:[],total:0,page:1,state:'',activeStrategies:[]}}},
  computed:{
     text(){return DuiProbeI18n.get(this.lang)},
-    emptyText(){return this.error ? this.text.unavailableHistory : (this.loaded && !(this.history.activeStrategies||[]).length ? this.text.noActiveProbe : this.text.waitingProbe)},
+    inactiveText(){return this.history.autoProbeNeedsUpgrade ? this.text.autoUpgrade : this.text.noActiveProbe},
+    emptyText(){return this.error ? this.text.unavailableHistory : (this.loaded && !(this.history.activeStrategies||[]).length ? this.inactiveText : this.text.waitingProbe)},
     columns(){return [
         {title:this.text.probeTime,dataIndex:'time',width:175,scopedSlots:{customRender:'time'}},
         {title:this.text.probeSource,dataIndex:'strategy',width:150,scopedSlots:{customRender:'strategy'}},

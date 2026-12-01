@@ -92,6 +92,9 @@ with tempfile.TemporaryDirectory(prefix='dui-strategy-api-') as tmp:
                 with socket.create_connection(('127.0.0.1', panel_port), timeout=.1): break
             except OSError: time.sleep(.1)
         assert request('/login', {'username': 'cw-test', 'password': password})['success']
+        if os.environ.get('DUI_TEST_AUTO_OUTBOUND'):
+            from test_outbound_monitor import exercise
+            exercise(saved(), request, opener, base, root, port)
         current=saved()
         current['observatory']={'subjectSelector':[], 'probeInterval':'10m'}
         current['burstObservatory']={'subjectSelector':[], 'pingConfig':{'interval':'30m','sampling':2,'timeout':'10s','connectivity':''}}
