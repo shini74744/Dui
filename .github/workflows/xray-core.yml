@@ -13,17 +13,19 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.metadata.outputs.matrix }}
+      go_version: ${{ steps.metadata.outputs.go_version }}
     steps:
       - uses: actions/checkout@v5
       - id: metadata
         run: |
           echo "matrix=$(jq -c . core/xray/targets.json)" >> "$GITHUB_OUTPUT"
+          echo "go_version=$(jq -er .go_version core/xray/manifest.json)" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             test "$GITHUB_REF_NAME" = "$(jq -r .release_tag core/xray/manifest.json)"
           fi
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.1'
+          go-version: ${{ steps.metadata.outputs.go_version }}
           cache: false
       - name: Verify upstream and apply patch
         run: bash core/xray/prepare.sh "$RUNNER_TEMP/xray"
@@ -92,7 +94,7 @@ jobs:
           tar -xzf DUI-Xray-source.tar.gz -C "$RUNNER_TEMP"
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.1'
+          go-version: ${{ needs.prepare.outputs.go_version }}
           cache: false
       - name: Windows 7 Go toolchain
         if: matrix.win7

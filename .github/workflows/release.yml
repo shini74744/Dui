@@ -210,6 +210,8 @@ jobs:
           unzip -q /tmp/xray.zip -d /tmp/xray
           install -m 0755 /tmp/xray/xray "x-ui/bin/xray-linux-${GOARCH}"
           install -m 0644 /tmp/xray/LICENSE x-ui/bin/xray-LICENSE
+          install -m 0644 third_party/utls/LICENSE x-ui/bin/LICENSE-utls
+          install -m 0644 third_party/utls/dicttls/LICENSE x-ui/bin/LICENSE-dicttls
           install -m 0644 /tmp/xray/BUILD.json x-ui/bin/xray-BUILD.json
 
           python3 core/helpers/assemble.py --platform '${{ matrix.platform }}' --output x-ui/bin

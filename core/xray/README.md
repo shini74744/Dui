@@ -1,6 +1,8 @@
-# DUI Xray vx-26.15
+# DUI Xray vx-26.16
 
 Based on official XTLS/Xray-core v26.9.9. Complete reproducible modified source, platform binaries and SHA256 checksums are published together.
+
+- vx-26.16 updates Go to 1.27.4 and the affected DTLS, WebSocket, compression and Go networking libraries. REALITY and uTLS include the upstream ECH validation fix for GO-2026-6607. REALITY's two background TLS probes now apply a 10-second I/O deadline.
 
 - vx-26.15 supports a panel-managed, exact-tag outbound monitor. It records connectivity for outbounds without an existing probe. Routing and fallback keep their configured health sources.
 

@@ -17,6 +17,8 @@ EXTRA_LDFLAGS=""
 if [ "$GOOS" = android ]; then EXTRA_LDFLAGS="-checklinkname=0"; fi
 go build -trimpath -buildvcs=false -ldflags "$EXTRA_LDFLAGS -s -w -X github.com/xtls/xray-core/core.build=$BUILD -X github.com/xtls/xray-core/core.releaseVersion=$VERSION" -o "$OUT/package/$BINARY" ./main
 cp LICENSE "$OUT/package/LICENSE"
+cp dui-utls/LICENSE "$OUT/package/LICENSE-utls"
+cp dui-utls/dicttls/LICENSE "$OUT/package/LICENSE-dicttls"
 cp "$META/README.md" "$OUT/package/README.md"
 jq --arg target "$ASSET" --arg compiler "$(go version)" --arg commit "${GITHUB_SHA:-local}" '. + {target:$target,compiler:$compiler,dui_commit:$commit}' "$META/manifest.json" > "$OUT/package/BUILD.json"
 file "$OUT/package/$BINARY"

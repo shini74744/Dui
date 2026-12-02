@@ -45,3 +45,76 @@
  				break // reject outdated/strange Client Hello that doesn't have X25519MLKEM768 before optional X25519
  			}
  			if peerPub == nil {
+--- a/record_detect.go
++++ b/record_detect.go
+@@ -42,6 +42,9 @@ func DetectPostHandshakeRecordsLens(config *Config) {
+ 							return
+ 						}
+ 					}
++					// Bound the probe: a target that accepts TCP but never answers would otherwise leave the
++					// key at false forever, and Server() keeps authenticated connections waiting on it.
++					target.SetDeadline(time.Now().Add(10 * time.Second))
+ 					detectConn := &PostHandshakeRecordDetectConn{
+ 						Conn: target,
+ 						Key:  key,
+@@ -89,6 +92,7 @@ func DetectPostHandshakeRecordsLens(config *Config) {
+ 					if alpn == 0 {
+ 						nextProtos = nil
+ 					}
++					target.SetDeadline(time.Now().Add(10 * time.Second))
+ 					conn := &CCSDetectConn{
+ 						Conn: target,
+ 						Key:  key,
+--- a/ech.go
++++ b/ech.go
+@@ -332,6 +332,7 @@
+ 			recon.AddBytes(compressionMethods)
+ 		})
+ 		recon.AddUint16LengthPrefixed(func(recon *cryptobyte.Builder) {
++			var outerExtensionsSeen bool
+ 			for !extensions.Empty() {
+ 				var extension uint16
+ 				var extData cryptobyte.String
+@@ -341,18 +342,30 @@
+ 					return
+ 				}
+ 				if extension == extensionECHOuterExtensions {
+-					if !extData.ReadUint8LengthPrefixed(&extData) {
++					if outerExtensionsSeen {
++						recon.SetError(errors.New("tls: invalid outer extensions"))
++						return
++					}
++					outerExtensionsSeen = true
++					var outerExtensions cryptobyte.String
++					if !extData.ReadUint8LengthPrefixed(&outerExtensions) || !extData.Empty() ||
++						outerExtensions.Empty() {
+ 						recon.SetError(errors.New("tls: invalid inner client hello"))
+ 						return
+ 					}
++					// OuterExtensions reconstruction per RFC 9849, Appendix A.
++					// i scans the outer extensions in order and never rewinds,
++					// so a referenced type that is out of order or duplicated
++					// cannot be found again and is rejected.
+ 					var i int
+-					for !extData.Empty() {
++					for !outerExtensions.Empty() {
+ 						var extType uint16
+-						if !extData.ReadUint16(&extType) {
++						if !outerExtensions.ReadUint16(&extType) {
+ 							recon.SetError(errors.New("tls: invalid inner client hello"))
+ 							return
+ 						}
+-						if extType == extensionEncryptedClientHello {
++						if extType == extensionEncryptedClientHello ||
++							extType == extensionECHOuterExtensions {
+ 							recon.SetError(errors.New("tls: invalid outer extensions"))
+ 							return
+ 						}
+@@ -369,6 +382,7 @@
+ 						recon.AddUint16LengthPrefixed(func(recon *cryptobyte.Builder) {
+ 							recon.AddBytes(rawOuterExts[i].data)
+ 						})
++						i++
+ 					}
+ 				} else {
+ 					recon.AddUint16(extension)

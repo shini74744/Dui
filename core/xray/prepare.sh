@@ -25,6 +25,7 @@ patch --batch --fuzz=0 -d "$DEST/source" -p1 < "$META/connection-time.patch"
 cp -R "$META/logfiles" "$DEST/source/common/duilogfiles"
 patch --batch --fuzz=0 -d "$DEST/source" -p1 < "$META/log-rotation.patch"
 patch --batch --fuzz=0 -d "$DEST/source" -p1 < "$META/outbound-monitor.patch"
+patch --batch --fuzz=0 -d "$DEST/source" -p1 < "$META/security-dependencies.patch"
 REALITY_URL=$(jq -r .reality_source_url "$META/manifest.json")
 REALITY_HASH=$(jq -r .reality_source_sha256 "$META/manifest.json")
 REALITY_PREFIX=$(jq -r .reality_source_prefix "$META/manifest.json")
@@ -33,4 +34,5 @@ printf '%s  %s\n' "$REALITY_HASH" "$DEST/reality.zip" | sha256sum -c -
 unzip -q "$DEST/reality.zip" -d "$DEST/reality-module"
 mv "$DEST/reality-module/$REALITY_PREFIX" "$DEST/source/dui-reality"
 patch --batch --fuzz=0 -d "$DEST/source/dui-reality" -p1 < "$META/reality.patch"
+cp -R "$META/../../third_party/utls" "$DEST/source/dui-utls"
 cp -R "$META" "$DEST/source/dui-build"
