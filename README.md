@@ -9,12 +9,12 @@ Dui 是面向 Linux VPS 的 Xray 管理面板，提供入站、出站、路由�
 
 ## 当前发布版本
 
-文档核对日期为 2026-12-01。后续版本见 [Releases](https://github.com/shini74744/Dui/releases)。
+文档核对日期为 2026-12-02。后续版本见 [Releases](https://github.com/shini74744/Dui/releases)。
 
 | 组件 | 版本 | 说明 |
 | --- | --- | --- |
-| 面板 | [v26.9.71](https://github.com/shini74744/Dui/releases/tag/v26.9.71) | 保存出站后自动探测，可在出口行查看历史结果 |
-| DUI 核心 | [vx-26.15](https://github.com/shini74744/Dui/releases/tag/vx-26.15) | 基于 Xray v26.9.9，支持独立于路由选择的出口探测 |
+| 面板 | [v26.9.72](https://github.com/shini74744/Dui/releases/tag/v26.9.72) | 更新 Go 和网络依赖，修复 ECH 握手校验 |
+| DUI 核心 | [vx-26.16](https://github.com/shini74744/Dui/releases/tag/vx-26.16) | 基于 Xray v26.9.9，修复 ECH 握手校验并为 REALITY 后台探测增加超时 |
 | 辅助协议组件 | 随面板安装包发布 | TUIC、MTProto 与 AmneziaWG 的能力和平台支持见 [组件说明](core/helpers/README.md) |
 
 面板的 `v26.9.*` 与核心的 `vx-26.*` 独立编号。首页分别显示两个组件的已安装版本与可用更新；核心的上游版本、构建来源记录在 `BUILD.json` 中。
