@@ -99,6 +99,9 @@ func (s *ServerService) StartUpdate(kind, version string) (map[string]any, error
 		if e = xray.ValidateStrategyObservatoryTarget(&cfg, version); e != nil {
 			return nil, e
 		}
+		if e = xray.ValidateUoTTarget(&cfg, version); e != nil {
+			return nil, e
+		}
 		if e = xray.ValidateCloseWaitTarget(&cfg, version); e != nil {
 			return nil, e
 		}

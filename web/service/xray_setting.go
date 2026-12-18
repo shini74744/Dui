@@ -69,6 +69,9 @@ func (s *XraySettingService) CheckXrayConfig(XrayTemplateConfig string) error {
 	if err := xray.ValidateStrategyObservatorySupport(xrayConfig); err != nil {
 		return err
 	}
+	if err := xray.ValidateUoTSupport(xrayConfig); err != nil {
+		return err
+	}
 	if err := xray.ValidateCloseWaitSupport(xrayConfig); err != nil {
 		return err
 	}

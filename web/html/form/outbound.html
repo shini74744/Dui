@@ -268,10 +268,15 @@
             </a-select>
           </a-form-item>
           <a-form-item label='UDP over TCP'>
-            <a-switch v-model="outbound.settings.uot"></a-switch>
+            <a-switch :checked="outbound.settings.uot" @change="enabled => outbound.settings.setUot(enabled)"></a-switch>
+            <div v-if="outbound.settings.uotPending" class="ant-form-explain">旧配置待确认。开启后，UDP 流量将通过 TCP 传输。</div>
           </a-form-item>
-          <a-form-item label='UoTVersion'>
-            <a-input-number v-model.number="outbound.settings.UoTVersion" :min="1" :max="2"></a-input-number>
+          <a-form-item v-if="outbound.settings.uot" label="UoT 版本">
+            <a-select v-model="outbound.settings.UoTVersion" :dropdown-class-name="themeSwitcher.currentTheme">
+              <a-select-option :value="2">v2</a-select-option>
+              <a-select-option :value="1">v1</a-select-option>
+            </a-select>
+            <div class="ant-form-explain">落地端需支持所选版本。两端使用 DUI 时，内核均需 vx-26.17 或更高版本。</div>
           </a-form-item>
         </template>
       </template>
@@ -512,7 +517,7 @@
           <a-form-item label="Concurrency">
             <a-input-number v-model.number="outbound.mux.concurrency" :min="-1" :max="1024"></a-input-number>
           </a-form-item>
-          <a-form-item label="xudp Concurrency">
+          <a-form-item v-if="!outbound.settings.uot" label="xudp Concurrency">
             <a-input-number v-model.number="outbound.mux.xudpConcurrency" :min="-1" :max="1024"></a-input-number>
           </a-form-item>
           <a-form-item label="xudp UDP 443">

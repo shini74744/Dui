@@ -17,6 +17,9 @@ func ValidateConfig(cfg *Config) error {
 	if err := ValidateStrategyObservatorySupport(cfg); err != nil {
 		return err
 	}
+	if err := ValidateUoTSupport(cfg); err != nil {
+		return err
+	}
 	if err := routefamily.CheckCore(GetBinaryPath(), cfg.OutboundConfigs); err != nil {
 		return err
 	}

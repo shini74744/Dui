@@ -1,6 +1,8 @@
-# DUI Xray vx-26.16
+# DUI Xray vx-26.17
 
 Based on official XTLS/Xray-core v26.9.9. Complete reproducible modified source, platform binaries and SHA256 checksums are published together.
+
+- vx-26.17 supports UDP over TCP for Shadowsocks and Shadowsocks 2022. Upgrade the receiving end first. Set `uot` to `true` and select `UoTVersion` 2 or 1 on the sender. An unversioned flag from an older import retains the previous UDP behavior until you select a version. With Mux enabled, TCP streams still use Mux, UDP uses UoT and the UDP/443 rejection policy remains effective. If the peer cannot handle UoT, the request fails without automatic direct or native UDP fallback.
 
 - vx-26.16 updates Go to 1.27.4 and the affected DTLS, WebSocket, compression and Go networking libraries. REALITY and uTLS include the upstream ECH validation fix for GO-2026-6607. REALITY's two background TLS probes now apply a 10-second I/O deadline.
 

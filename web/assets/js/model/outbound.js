@@ -832,7 +832,10 @@ class Outbound extends CommonClass {
                 break;
             case Protocols.Shadowsocks:
                 let method = userData.splice(0, 1)[0];
-                settings = new Outbound.ShadowsocksSettings(address, port, userData.join(":"), method, true);
+                // A plain ss:// link does not advertise UoT support.
+                const useUot = ['1', 'true'].includes(url.searchParams.get('uot'));
+                const version = url.searchParams.get('UoTVersion') === '1' ? 1 : 2;
+                settings = new Outbound.ShadowsocksSettings(address, port, userData.join(":"), method, useUot, useUot ? version : undefined);
                 break;
             default:
                 return null;
@@ -1126,20 +1129,28 @@ Outbound.ShadowsocksSettings = class extends CommonClass {
         this.port = port;
         this.password = password;
         this.method = method;
-        this.uot = uot;
+        // Old link imports wrote uot=true even on ordinary UDP peers.
+        // Preserve that value during unrelated edits until explicitly enabled.
+        this.uotPending = uot === true && !UoTVersion;
+        this.uot = uot === true && !this.uotPending;
         this.UoTVersion = UoTVersion;
     }
 
+    setUot(enabled) {
+        this.uotPending = false;
+        this.uot = enabled;
+        if (enabled && !this.UoTVersion) this.UoTVersion = 2;
+    }
+
     static fromJson(json = {}) {
-        let servers = json.servers;
-        if (ObjectUtil.isArrEmpty(servers)) servers = [{}];
+        const server = json.servers?.[0] ?? json;
         return new Outbound.ShadowsocksSettings(
-            servers[0].address,
-            servers[0].port,
-            servers[0].password,
-            servers[0].method,
-            servers[0].uot,
-            servers[0].UoTVersion,
+            server.address,
+            server.port,
+            server.password,
+            server.method,
+            server.uot,
+            server.UoTVersion ?? server.uotVersion,
         );
     }
 
@@ -1150,7 +1161,7 @@ Outbound.ShadowsocksSettings = class extends CommonClass {
                 port: this.port,
                 password: this.password,
                 method: this.method,
-                uot: this.uot,
+                uot: this.uotPending || this.uot,
                 UoTVersion: this.UoTVersion,
             }],
         };
