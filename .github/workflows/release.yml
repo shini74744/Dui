@@ -7,6 +7,11 @@ on:
     tags:
       - 'v[0-9]*'
   workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Repackage the existing version tag with the current packaging scripts
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -137,6 +142,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      - name: Prepare packaging scripts and verify rebuild source
+        shell: bash
+        env:
+          REBUILD: ${{ inputs.rebuild }}
+        run: |
+          set -euo pipefail
+          cp scripts/package-ru-geodata.py "$RUNNER_TEMP/"
+          if [[ "$REBUILD" == true ]]; then
+            tag="v$(cat config/version)"
+            [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+            git fetch --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+            git diff --exit-code HEAD "$tag" -- . ':!.github/workflows/release.yml' ':!scripts/package-ru-geodata.py' ':!DockerInit.sh'
+            git checkout --detach "refs/tags/$tag"
+          fi
+
       - name: Setup Go
         uses: actions/setup-go@v6
         with:
@@ -220,8 +240,7 @@ jobs:
           curl -fL --retry 3 https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat -o x-ui/bin/geosite.dat
           curl -fL --retry 3 https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat -o x-ui/bin/geoip_IR.dat
           curl -fL --retry 3 https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat -o x-ui/bin/geosite_IR.dat
-          curl -fL --retry 3 https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geoip.dat -o x-ui/bin/geoip_RU.dat
-          curl -fL --retry 3 https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat -o x-ui/bin/geosite_RU.dat
+          python3 "$RUNNER_TEMP/package-ru-geodata.py" x-ui/bin
 
           tar -czf "x-ui-linux-${{ matrix.platform }}.tar.gz" x-ui
           sha256sum "x-ui-linux-${{ matrix.platform }}.tar.gz" > "x-ui-linux-${{ matrix.platform }}.tar.gz.sha256"
