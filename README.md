@@ -9,15 +9,17 @@ Dui 是面向 Linux VPS 的 Xray 管理面板，提供入站、出站、路由�
 
 ## 当前发布版本
 
-文档核对日期为 2026-12-02。后续版本见 [Releases](https://github.com/shini74744/Dui/releases)。
+文档核对日期为 2026-12-18。后续版本见 [Releases](https://github.com/shini74744/Dui/releases)。
 
 | 组件 | 版本 | 说明 |
 | --- | --- | --- |
-| 面板 | [v26.9.72](https://github.com/shini74744/Dui/releases/tag/v26.9.72) | 更新 Go 和网络依赖，修复 ECH 握手校验 |
-| DUI 核心 | [vx-26.16](https://github.com/shini74744/Dui/releases/tag/vx-26.16) | 基于 Xray v26.9.9，修复 ECH 握手校验并为 REALITY 后台探测增加超时 |
+| 面板 | [v26.9.73](https://github.com/shini74744/Dui/releases/tag/v26.9.73) | 支持设置 Shadowsocks 的 UDP over TCP 版本，提示旧配置状态 |
+| DUI 核心 | [vx-26.17](https://github.com/shini74744/Dui/releases/tag/vx-26.17) | 基于 Xray v26.9.9，支持 Shadowsocks 和 Shadowsocks 2022 的 UoT v1、v2 |
 | 辅助协议组件 | 随面板安装包发布 | TUIC、MTProto 与 AmneziaWG 的能力和平台支持见 [组件说明](core/helpers/README.md) |
 
-面板的 `v26.9.*` 与核心的 `vx-26.*` 独立编号。首页分别显示两个组件的已安装版本与可用更新；核心的上游版本、构建来源记录在 `BUILD.json` 中。通过首页安装本次安全更新时，请分别核对面板和内核的已安装版本。[升级步骤与校验方法](docs/verified-updates.md#安装本次安全更新)
+面板的 `v26.9.*` 与核心的 `vx-26.*` 独立编号。首页分别显示两个组件的已安装版本与可用更新；核心的上游版本、构建来源记录在 `BUILD.json` 中。[升级步骤与校验方法](docs/verified-updates.md)
+
+使用 **UDP over TCP** 时，请先升级落地机内核，再升级前置机面板和内核。开启位置在前置机的「Xray设置 → 出站规则 → 编辑」。[UoT 与 Mux 配置说明](docs/shadowsocks-uot.md)
 
 ### 历史版本说明
 
@@ -40,6 +42,7 @@ v26.9.60 保存纯入站备注时不重载入站，保留当前连接；修改�
 | 内容 | 文档 |
 | --- | --- |
 | 首页更新提示、后台下载、完整性校验、失败恢复和旧版升级 | [后台更新](docs/verified-updates.md) |
+| UDP over TCP 的开关、版本、旧配置和多路复用 | [Shadowsocks UoT 与 Mux](docs/shadowsocks-uot.md) |
 | 按入站选择用户，设置直连 IP 版本、网卡地址或手填源 IP | [按用户分流与出站源地址](docs/user-routing.md) |
 | 出站改名后同步路由、负载均衡、探测和链式出站引用 | [出站同步保存](docs/outbound-reference-sync.md) |
 | 鼠标/手机拖动出站排序、默认出口 | [出站排序](docs/outbound-order.md) |

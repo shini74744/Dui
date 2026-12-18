@@ -2,13 +2,17 @@
 
 面板（`v26.9.*`）和 DUI 内核（`vx-26.*`）分别检查和更新。
 
-## 安装本次安全更新
+## 升级至 v26.9.73 和 vx-26.17
 
-通过首页升级时，依次完成「面板」和「内核」两项更新。每项完成后等待服务恢复。刷新首页，核对面板显示 `v26.9.72`、内核显示 `vx-26.16`。
+通过首页升级时，请分别更新「面板」和「内核」。每项完成后等待服务恢复，刷新首页，核对面板显示 `v26.9.73`、内核显示 `vx-26.17`。
 
-使用完整 Linux 安装包时，选择与服务器架构相符的面板包，包内已包含对应架构的新版内核。手动下载时，将安装包和同名的 `.sha256` 文件放在同一目录。例如，Linux amd64 面板包可用 `sha256sum -c x-ui-linux-amd64.tar.gz.sha256` 校验。[面板安装包](https://github.com/shini74744/Dui/releases/tag/v26.9.72) · [独立内核包](https://github.com/shini74744/Dui/releases/tag/vx-26.16)
+使用 Shadowsocks 的 UDP over TCP 时，先升级落地机内核，再更新前置机。旧配置如果只有 `uot: true` 标记、没有版本，需要先确认落地端兼容，再在前置机手动开启。已有明确版本的已启用配置会按所选版本生效。[UoT 配置与排查](shadowsocks-uot.md)
 
-本次更新修复了 ECH 握手校验，更新了 Go 及相关依赖。REALITY 的 10 秒读写超时用于后台探测。[更新日志](../CHANGELOG.md)
+完整 Linux 安装包已包含对应架构的新版内核。手动下载时，将安装包和同名的 `.sha256` 文件放在同一目录。例如，Linux amd64 面板包可用 `sha256sum -c x-ui-linux-amd64.tar.gz.sha256` 校验。[面板安装包](https://github.com/shini74744/Dui/releases/tag/v26.9.73) · [独立内核包](https://github.com/shini74744/Dui/releases/tag/vx-26.17)
+
+<a id="安装本次安全更新"></a>
+
+上一版的 ECH 握手校验和 REALITY 探测超时修复也包含在本版中。[更新日志](../CHANGELOG.md)
 
 ## 首页如何使用
 

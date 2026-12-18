@@ -4,6 +4,8 @@ Based on official XTLS/Xray-core v26.9.9. Complete reproducible modified source,
 
 - vx-26.17 supports UDP over TCP for Shadowsocks and Shadowsocks 2022. Upgrade the receiving end first. Set `uot` to `true` and select `UoTVersion` 2 or 1 on the sender. An unversioned flag from an older import retains the previous UDP behavior until you select a version. With Mux enabled, TCP streams still use Mux, UDP uses UoT and the UDP/443 rejection policy remains effective. If the peer cannot handle UoT, the request fails without automatic direct or native UDP fallback.
 
+[中文配置与升级说明](https://github.com/shini74744/Dui/blob/vx-26.17/docs/shadowsocks-uot.md)
+
 - vx-26.16 updates Go to 1.27.4 and the affected DTLS, WebSocket, compression and Go networking libraries. REALITY and uTLS include the upstream ECH validation fix for GO-2026-6607. REALITY's two background TLS probes now apply a 10-second I/O deadline.
 
 - vx-26.15 supports a panel-managed, exact-tag outbound monitor. It records connectivity for outbounds without an existing probe. Routing and fallback keep their configured health sources.
