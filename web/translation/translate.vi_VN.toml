@@ -493,6 +493,8 @@
 "bridge" = "Cầu"
 "portal" = "Cổng thông tin"
 "link" = "Liên kết"
+"linkImportSuccess" = "Đã nhập liên kết thành công"
+"linkImportError" = "Liên kết không hợp lệ. Hãy kiểm tra và thử lại."
 "intercon" = "Kết nối"
 "settings" = "cài đặt"
 "accountInfo" = "Thông tin tài khoản"

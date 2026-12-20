@@ -493,6 +493,8 @@
 "bridge" = "Ponte"
 "portal" = "Portal"
 "link" = "Link"
+"linkImportSuccess" = "Link importado com sucesso"
+"linkImportError" = "Link inválido. Verifique o link e tente novamente."
 "intercon" = "Interconexão"
 "settings" = "Configurações"
 "accountInfo" = "Informações da Conta"

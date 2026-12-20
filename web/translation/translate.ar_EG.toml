@@ -493,6 +493,8 @@
 "bridge" = "جسر"
 "portal" = "بوابة"
 "link" = "رابط"
+"linkImportSuccess" = "تم استيراد الرابط بنجاح"
+"linkImportError" = "الرابط غير صالح. تحقّق منه وحاول مرة أخرى."
 "intercon" = "تواصل"
 "settings" = "إعدادات"
 "accountInfo" = "معلومات الحساب"

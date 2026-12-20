@@ -602,6 +602,8 @@
 "bridge" = "Bridge"
 "portal" = "Portal"
 "link" = "链接"
+"linkImportSuccess" = "链接导入成功"
+"linkImportError" = "链接无效，请检查后重试"
 "intercon" = "互连"
 "settings" = "设置"
 "accountInfo" = "帐户信息"

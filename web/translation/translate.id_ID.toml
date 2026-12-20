@@ -493,6 +493,8 @@
 "bridge" = "Jembatan"
 "portal" = "Portal"
 "link" = "Tautan"
+"linkImportSuccess" = "Tautan berhasil diimpor"
+"linkImportError" = "Tautan tidak valid. Periksa tautan dan coba lagi."
 "intercon" = "Interkoneksi"
 "settings" = "Pengaturan"
 "accountInfo" = "Informasi Akun"

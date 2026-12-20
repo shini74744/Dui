@@ -493,6 +493,8 @@
 "bridge" = "پل"
 "portal" = "پورتال"
 "link" = "لینک"
+"linkImportSuccess" = "لینک با موفقیت وارد شد"
+"linkImportError" = "لینک نامعتبر است. آن را بررسی و دوباره تلاش کنید."
 "intercon" = "اتصال میانی"
 "settings" = "تنظیمات"
 "accountInfo" = "اطلاعات حساب"

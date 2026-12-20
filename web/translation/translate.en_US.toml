@@ -584,6 +584,8 @@
 "bridge" = "Bridge"
 "portal" = "Portal"
 "link" = "Link"
+"linkImportSuccess" = "Link imported successfully"
+"linkImportError" = "Invalid link. Check the link and try again."
 "intercon" = "Interconnection"
 "settings" = "Settings"
 "accountInfo" = "Account Information"

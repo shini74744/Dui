@@ -105,6 +105,34 @@ const modal=read('web/html/modals/xray_outbound_modal.html');
 context.Outbound=class {static fromJson(value){return Object.assign(new this(),plain(value));}toJson(){return plain({...this});}};
 context.ObjectUtil={execute:(fn,...args)=>fn(...args)};
 vm.runInContext(modal.slice(modal.indexOf('    const outModal = '),modal.indexOf('    new Vue('))+'\nthis.modal = outModal;',context);
+
+test('outbound import uses localized messages and preserves the draft on bad input',()=>{
+    const localized=modal.replace(/\{\{\s*i18n\s+"([^"]+)"\s*\}\}/g,(_,key)=>key);
+    const sandbox={Vue:function(options){sandbox.convert=options.methods.convertLink;}};
+    sandbox.outModal={};
+    sandbox.Outbound={fromLink(link){
+        if(link==='malformed') throw new SyntaxError('invalid JSON');
+        return link==='valid' ? {tag:'imported'} : null;
+    }};
+    vm.runInNewContext(localized.slice(localized.indexOf('    new Vue('),localized.indexOf('</script>')),sandbox);
+    for(const link of ['valid','invalid','malformed']){
+        const events=[];
+        const draft={tag:'draft'};
+        const outModal={link,outbound:draft,toggleJson(){events.push('render');},check(){events.push('validate');}};
+        sandbox.convert.call({outModal,$message:{
+            success:key=>events.push('success:'+key),error:key=>events.push('error:'+key),
+        }});
+        assert.equal(outModal.link,'');
+        if(link==='valid'){
+            assert.deepEqual(events,['render','validate','success:pages.xray.outbound.linkImportSuccess']);
+            assert.equal(outModal.outbound.tag,'imported');
+        }else{
+            assert.deepEqual(events,['error:pages.xray.outbound.linkImportError']);
+            assert.equal(outModal.outbound,draft);
+        }
+    }
+});
+
 function appFixture() {
     const before=fixture();before.outbounds.unshift({tag:'__dui_blacklist_deny',protocol:'blackhole'});
     before.routing.rules=[{type:'field',domain:['domain:example.test'],outboundTag:oldTag},{type:'field',ip:['192.0.2.0/24'],outboundTag:oldTag}];

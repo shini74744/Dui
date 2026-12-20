@@ -493,6 +493,8 @@
 "bridge" = "Köprü"
 "portal" = "Portal"
 "link" = "Bağlantı"
+"linkImportSuccess" = "Bağlantı başarıyla içe aktarıldı"
+"linkImportError" = "Geçersiz bağlantı. Kontrol edip tekrar deneyin."
 "intercon" = "Bağlantı"
 "settings" = "Ayarlar"
 "accountInfo" = "Hesap Bilgileri"

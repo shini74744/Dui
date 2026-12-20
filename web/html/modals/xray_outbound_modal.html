@@ -143,18 +143,23 @@
             canEnableTls() {
                 return this.outModal.outbound.canEnableTls();
             },
-            convertLink(){
-                newOutbound = Outbound.fromLink(outModal.link);
-                if(newOutbound){
-                    this.outModal.outbound = newOutbound;
-                    this.outModal.toggleJson(true);
-                    this.outModal.check();
-                    this.$message.success('Link imported successfully...');      
-                    outModal.link = '';
-                } else {
-                    this.$message.error('Wrong Link!');
-                    outModal.link = '';
+            convertLink() {
+                const modal = this.outModal;
+                let imported;
+                try {
+                    imported = Outbound.fromLink(modal.link);
+                } catch {
+                    imported = null;
                 }
+                modal.link = '';
+                if (!imported) {
+                    this.$message.error('{{ i18n "pages.xray.outbound.linkImportError" }}');
+                    return;
+                }
+                modal.outbound = imported;
+                modal.toggleJson(true);
+                modal.check();
+                this.$message.success('{{ i18n "pages.xray.outbound.linkImportSuccess" }}');
             },
         },
     });
