@@ -9,12 +9,12 @@ Dui 是面向 Linux VPS 的 Xray 管理面板，提供入站、出站、路由�
 
 ## 当前发布版本
 
-文档核对日期为 2026-12-18。后续版本见 [Releases](https://github.com/shini74744/Dui/releases)。
+文档核对日期为 2026-12-20。后续版本见 [Releases](https://github.com/shini74744/Dui/releases)。
 
 | 组件 | 版本 | 说明 |
 | --- | --- | --- |
-| 面板 | [v26.9.73](https://github.com/shini74744/Dui/releases/tag/v26.9.73) | 支持设置 Shadowsocks 的 UDP over TCP 版本，提示旧配置状态 |
-| DUI 核心 | [vx-26.17](https://github.com/shini74744/Dui/releases/tag/vx-26.17) | 基于 Xray v26.9.9，支持 Shadowsocks 和 Shadowsocks 2022 的 UoT v1、v2 |
+| 面板 | [v26.9.74](https://github.com/shini74744/Dui/releases/tag/v26.9.74) | 完整 Linux 安装包内置 vx-26.18，保留已有连接超时设置 |
+| DUI 核心 | [vx-26.18](https://github.com/shini74744/Dui/releases/tag/vx-26.18) | 基于 Xray v26.9.9，修复 TCP 入站漏清理 CLOSE-WAIT 的问题 |
 | 辅助协议组件 | 随面板安装包发布 | TUIC、MTProto 与 AmneziaWG 的能力和平台支持见 [组件说明](core/helpers/README.md) |
 
 面板的 `v26.9.*` 与核心的 `vx-26.*` 独立编号。首页分别显示两个组件的已安装版本与可用更新；核心的上游版本、构建来源记录在 `BUILD.json` 中。[升级步骤与校验方法](docs/verified-updates.md)
@@ -139,7 +139,9 @@ x-ui update
 
 首次安装默认日志等级为 `warning`，访问日志保持启用；已有安装升级保留原日志设置。来源 IP、连接详情等功能可能依赖访问日志，调整前应确认用途。
 
-Xray 设置提供 `handshake`、`connIdle`、`uplinkOnly`、`downlinkOnly` 和 Socket 参数。DUI 核心还提供可选的 Linux CLOSE-WAIT 清理超时（0 关闭，1–600 秒启用），需要 vx-26.4 或更新版本。它只处理本核心拥有且持续处于 CLOSE-WAIT 的 TCP 连接；可能截断合法的半关闭传输，不能作为内存泄漏或所有下载正常的判据。实现细节见 [核心说明](core/xray/README.md)。
+在 **Xray 设置 → 内核设置 → Xray 专用** 中可以调整连接超时和 Socket 参数。Linux 上的「CLOSE-WAIT 清理超时」默认为 `0`（关闭），设为 `1–600` 秒可开启。使用该功能时，请将 DUI 内核升级到 `vx-26.18` 或更高版本，使启动时加载和后续动态添加的 TCP 入站都能按设置清理。升级会保留原值。
+
+清理器每秒检查一次，只处理本内核持续处于 CLOSE-WAIT 的 TCP 连接。过短的超时可能截断仍在返回的数据。[如何设置和验证](docs/verified-updates.md#close-wait)
 
 ## 常用命令
 

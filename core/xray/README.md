@@ -1,10 +1,15 @@
-# DUI Xray vx-26.17
+# DUI Xray vx-26.18
 
 Based on official XTLS/Xray-core v26.9.9. Complete reproducible modified source, platform binaries and SHA256 checksums are published together.
 
+- vx-26.18 fixes missing TCP listener registration with the per-instance Linux CLOSE-WAIT guard. This covers both startup and API-added inbounds. Outbound handling and existing timeout values are unchanged. Update the core separately when using the panel updater.
+- The guard is optional. Set `policy.system.duiCloseWaitTimeout` to 0 to disable it or 1–600 seconds to enable it. Allow time for legitimate responses after a half-close and for the one-second polling interval.
+
+[中文设置与验证说明](https://github.com/shini74744/Dui/blob/vx-26.18/docs/verified-updates.md#close-wait)
+
 - vx-26.17 supports UDP over TCP for Shadowsocks and Shadowsocks 2022. Upgrade the receiving end first. Set `uot` to `true` and select `UoTVersion` 2 or 1 on the sender. An unversioned flag from an older import retains the previous UDP behavior until you select a version. With Mux enabled, TCP streams still use Mux, UDP uses UoT and the UDP/443 rejection policy remains effective. If the peer cannot handle UoT, the request fails without automatic direct or native UDP fallback.
 
-[中文配置与升级说明](https://github.com/shini74744/Dui/blob/vx-26.17/docs/shadowsocks-uot.md)
+[UDP over TCP 配置与升级说明](https://github.com/shini74744/Dui/blob/vx-26.18/docs/shadowsocks-uot.md)
 
 - vx-26.16 updates Go to 1.27.4 and the affected DTLS, WebSocket, compression and Go networking libraries. REALITY and uTLS include the upstream ECH validation fix for GO-2026-6607. REALITY's two background TLS probes now apply a 10-second I/O deadline.
 
