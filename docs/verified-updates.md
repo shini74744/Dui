@@ -2,15 +2,15 @@
 
 面板（`v26.9.*`）和 DUI 内核（`vx-26.*`）分别检查和更新。
 
-## 升级至 v26.9.74 和 vx-26.18
+## 升级至面板 v26.9.75
 
-通过首页升级时，请分别更新「面板」和「内核」。每项完成后等待服务恢复，刷新首页，核对面板显示 `v26.9.74`、内核显示 `vx-26.18`。
+本次出站链接提示修复只需在首页更新「面板」。更新后等待服务恢复，再刷新浏览器，确认面板显示 `v26.9.75`。[导入步骤与提示说明](../README.md#导入出站链接)
 
-本次 CLOSE-WAIT 修复在内核中。只更新面板时，正在运行的内核仍是原版本。安装更新或重载 Xray 会中断现有连接，请选择合适的时间操作。
+通过首页只更新面板时，内核版本保持不变。若还需要此前的 CLOSE-WAIT 修复，请单独将内核升级至 `vx-26.18` 或更高版本。安装更新会重启服务，建议在业务空闲时操作。
 
 使用 Shadowsocks 的 UDP over TCP 时，先升级落地机内核，再更新前置机。旧配置如果只有 `uot: true` 标记、没有版本，需要先确认落地端兼容，再在前置机手动开启。已有明确版本的已启用配置会按所选版本生效。[UoT 配置与排查](shadowsocks-uot.md)
 
-完整 Linux 安装包已包含对应架构的新版内核。手动下载时，将安装包和同名的 `.sha256` 文件放在同一目录。例如，Linux amd64 面板包可用 `sha256sum -c x-ui-linux-amd64.tar.gz.sha256` 校验。[面板安装包](https://github.com/shini74744/Dui/releases/tag/v26.9.74) · [独立内核包](https://github.com/shini74744/Dui/releases/tag/vx-26.18)
+完整 Linux 安装包已包含对应架构的新版内核。手动下载时，将安装包和同名的 `.sha256` 文件放在同一目录。例如，Linux amd64 面板包可用 `sha256sum -c x-ui-linux-amd64.tar.gz.sha256` 校验。[面板安装包](https://github.com/shini74744/Dui/releases/tag/v26.9.75) · [独立内核包](https://github.com/shini74744/Dui/releases/tag/vx-26.18)
 
 <a id="close-wait"></a>
 

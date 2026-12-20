@@ -13,13 +13,19 @@ Dui 是面向 Linux VPS 的 Xray 管理面板，提供入站、出站、路由�
 
 | 组件 | 版本 | 说明 |
 | --- | --- | --- |
-| 面板 | [v26.9.74](https://github.com/shini74744/Dui/releases/tag/v26.9.74) | 完整 Linux 安装包内置 vx-26.18，保留已有连接超时设置 |
+| 面板 | [v26.9.75](https://github.com/shini74744/Dui/releases/tag/v26.9.75) | 出站链接导入提示跟随面板语言。完整安装包内置 vx-26.18 |
 | DUI 核心 | [vx-26.18](https://github.com/shini74744/Dui/releases/tag/vx-26.18) | 基于 Xray v26.9.9，修复 TCP 入站漏清理 CLOSE-WAIT 的问题 |
 | 辅助协议组件 | 随面板安装包发布 | TUIC、MTProto 与 AmneziaWG 的能力和平台支持见 [组件说明](core/helpers/README.md) |
 
 面板的 `v26.9.*` 与核心的 `vx-26.*` 独立编号。首页分别显示两个组件的已安装版本与可用更新；核心的上游版本、构建来源记录在 `BUILD.json` 中。[升级步骤与校验方法](docs/verified-updates.md)
 
 使用 **UDP over TCP** 时，请先升级落地机内核，再升级前置机面板和内核。开启位置在前置机的「Xray设置 → 出站规则 → 编辑」。[UoT 与 Mux 配置说明](docs/shadowsocks-uot.md)
+
+### 导入出站链接
+
+在 **Xray 设置 → 出站规则 → 添加出站 → JSON** 中粘贴节点链接，点击输入框右侧的导入图标。简体中文界面会提示“链接导入成功”。此时只填入了配置，请核对内容，点击“添加出站”，再在页面上点击“保存”使其生效。
+
+如果提示“链接无效，请检查后重试”，请检查链接是否完整、协议是否受支持。解析失败时会保留当前 JSON。导入成功只代表链接可以解析，出口连通性可通过探测或测速确认。
 
 ### 历史版本说明
 
