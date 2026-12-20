@@ -84,8 +84,14 @@ const base=process.env.DUI_FIXTURE_BASE,out=process.env.DUI_PROBE_TEST_OUTPUT||'
   // Reopen from the server, then reorder a filtered subset without losing hidden inbounds.
   await page.reload();await page.waitForFunction(()=>typeof app!=='undefined'&&app.loadingStates.fetched);await idle();
   assert.deepEqual(await ids(),afterPage,'server persisted order');
-  await page.evaluate(()=>{app.pageSize=0;app.searchKey='Order group A';app.searchInbounds(app.searchKey);});
-  await page.waitForFunction(()=>app.searchedInbounds.length>=3);
+  // Drive the debounced search once. A second search during a drag cancels it.
+  await page.evaluate(()=>{app.pageSize=0;app.searchKey='Order group A';});
+  await page.waitForFunction(()=>{
+   const expected=app.dbInbounds.filter(row=>row.remark.startsWith('Order group A ')).map(row=>row.id);
+   const visible=[...document.querySelectorAll('.dui-inbound-sort-handle')].map(el=>Number(el.dataset.inboundId));
+   return expected.length>=3 && expected.length<app.dbInbounds.length &&
+     JSON.stringify(visible)===JSON.stringify(expected);
+  });
   const subset=await shown(),all=await ids();await drag(0,2);
   const reordered=subset.slice();reordered.splice(2,0,reordered.splice(0,1)[0]);
   const afterFilter=merge(all,subset,reordered);assert.deepEqual(await ids(),afterFilter,'filtered hidden slots moved');
@@ -105,7 +111,8 @@ const base=process.env.DUI_FIXTURE_BASE,out=process.env.DUI_PROBE_TEST_OUTPUT||'
   await drag(0,2);assert.deepEqual(await ids(),external,'failed save changed order');
   assert.equal(await handles().first().isDisabled(),false);
   await page.unroute('**/dui/api/inbounds/reorder');
-  await page.evaluate(()=>{app.searchKey='';app.searchInbounds('');app.pageSize=5;});
+  await page.evaluate(()=>{app.searchKey='';app.pageSize=5;});
+  await page.waitForFunction(()=>app.searchedInbounds.length===app.dbInbounds.length);
   await page.screenshot({path:out+'/inbound-order-'+width+'-'+theme+'.png',fullPage:true});
   cases.push({width,theme,mouseOrTouch:true,expandedRows:true,cancel:true,pageTwo:true,filtered:true,keyboard:true,reload:true,conflict:true,failure:true});
   console.log('Browser case passed: '+width+' '+theme);
