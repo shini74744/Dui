@@ -49,6 +49,7 @@ jobs:
           go build -ldflags="-X github.com/xtls/xray-core/core.releaseVersion=$VERSION" -o "$RUNNER_TEMP/xray-hot-add" ./main
           cd "$GITHUB_WORKSPACE"
           DUI_TEST_CORE="$RUNNER_TEMP/xray-hot-add" python3 scripts/test-log-rotation.py
+          DUI_TEST_CORE="$RUNNER_TEMP/xray-hot-add" python3 scripts/test-close-wait-sockets.py
           DUI_TEST_CORE="$RUNNER_TEMP/xray-hot-add" python3 scripts/test-shadowsocks-uot.py
           sudo env DUI_TEST_CORE="$RUNNER_TEMP/xray-hot-add" python3 scripts/test-wireguard-updates.py
           DUI_TEST_CORE="$RUNNER_TEMP/xray-hot-add" go test ./xray -run TestDUIHotAddUsesInstalledCore -count=1 -timeout=60s

@@ -876,3 +876,20 @@
  	if err == nil && sockopt != nil && sockopt.AcceptProxyProtocol {
  		policyFunc := func(upstream net.Addr) (proxyproto.Policy, error) { return proxyproto.REQUIRE, nil }
  		l = &proxyproto.Listener{Listener: l, Policy: policyFunc}
+--- a/app/proxyman/inbound/worker.go
++++ b/app/proxyman/inbound/worker.go
+@@ -16,4 +16,5 @@
+ 	"github.com/xtls/xray-core/common/signal/done"
+ 	"github.com/xtls/xray-core/common/task"
++	"github.com/xtls/xray-core/core"
+ 	"github.com/xtls/xray-core/features/routing"
+ 	"github.com/xtls/xray-core/features/stats"
+@@ -133,5 +134,7 @@
+ 
+ func (w *tcpWorker) Start() error {
+-	ctx := context.Background()
++	// Keep the instance's CLOSE-WAIT guard on the listener without inheriting
++	// cancellation from the request that created this inbound.
++	ctx := core.ToBackgroundDetachedContext(w.ctx)
+ 
+ 	if v, ok := w.proxy.(*hysteria_proxy.Server); ok {
